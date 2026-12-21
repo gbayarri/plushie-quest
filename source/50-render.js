@@ -214,12 +214,16 @@ function drawIntro(c) {
   c.setTransform(scale, 0, 0, scale, 0, 0);
   const def = G.def, a = Math.min(1, G.introT * 4);
   c.globalAlpha = a;
-  const { x, y } = panel(c, 520, 320, 'Level ' + def.n);
+  const { x, y } = panel(c, 520, 360, 'Level ' + def.n);
   text(c, def.name, viewW / 2, y + 88, 30, '#7a2a4a', { ol: false });
   text(c, 'Catch cute things. Every ' + def.N + ' wins a plushie!', viewW / 2, y + 128, 18, '#7a2a4a', { ol: false, w: 600 });
   def.plush.forEach((id, i) => { const px = viewW / 2 - 165 + i * 110; drawPlushie(c, id, px, y + 190, 62, !save.plushies.includes(id)); text(c, String((i + 1) * def.N), px, y + 238, 16, '#c4326a', { ol: false }); });
   G.th.introFoe(c, x + 60, y + 300, G.t);
   text(c, G.th.watch, viewW / 2 + 20, y + 284, 18, '#5b6fd6', { ol: false });
+  if (G.introT > 0.6) {   // how to start (it also starts by itself after 30 seconds)
+    c.globalAlpha = Math.min(1, (G.introT - 0.6) * 4);   // solid, gently breathing (a blink would be hard to read)
+    text(c, touchUI() ? 'Tap anywhere to start' : 'Click or press any key to start', viewW / 2, y + 334, 21 + Math.sin(G.t * 4) * 0.8, '#ff4f8f', { ol: '#ffffff', olw: 6 });
+  }
   c.globalAlpha = 1;
 }
 function drawAward(c) {

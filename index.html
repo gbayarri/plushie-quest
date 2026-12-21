@@ -4429,7 +4429,8 @@ function update(dt) {
     updateParticles(dt); updateCamera(dt);
   } else if (G.state === 'intro') {
     G.introT += dt; updateParticles(dt);
-    if (G.introT > 0.6 && (input.jumpPressed || input.anyPressed) || G.introT > 2.6) { G.state = 'play'; tiltCenter(); }   // tilt: "level" = how she holds it now
+    // the level card waits up to 30 s, time to read it; a tap, a click or a key starts at once (tilt: "level" = how she holds it now)
+    if (G.introT > 0.6 && (input.jumpPressed || input.anyPressed) || G.introT > 30) { G.state = 'play'; tiltCenter(); }
   } else if (G.state === 'clear') {
     G.clearT += dt; const P = G.P;
     const door = G.w.goalX - P.w / 2;
@@ -4661,12 +4662,16 @@ function drawIntro(c) {
   c.setTransform(scale, 0, 0, scale, 0, 0);
   const def = G.def, a = Math.min(1, G.introT * 4);
   c.globalAlpha = a;
-  const { x, y } = panel(c, 520, 320, 'Level ' + def.n);
+  const { x, y } = panel(c, 520, 360, 'Level ' + def.n);
   text(c, def.name, viewW / 2, y + 88, 30, '#7a2a4a', { ol: false });
   text(c, 'Catch cute things. Every ' + def.N + ' wins a plushie!', viewW / 2, y + 128, 18, '#7a2a4a', { ol: false, w: 600 });
   def.plush.forEach((id, i) => { const px = viewW / 2 - 165 + i * 110; drawPlushie(c, id, px, y + 190, 62, !save.plushies.includes(id)); text(c, String((i + 1) * def.N), px, y + 238, 16, '#c4326a', { ol: false }); });
   G.th.introFoe(c, x + 60, y + 300, G.t);
   text(c, G.th.watch, viewW / 2 + 20, y + 284, 18, '#5b6fd6', { ol: false });
+  if (G.introT > 0.6) {   // how to start (it also starts by itself after 30 seconds)
+    c.globalAlpha = Math.min(1, (G.introT - 0.6) * 4);   // solid, gently breathing (a blink would be hard to read)
+    text(c, touchUI() ? 'Tap anywhere to start' : 'Click or press any key to start', viewW / 2, y + 334, 21 + Math.sin(G.t * 4) * 0.8, '#ff4f8f', { ol: '#ffffff', olw: 6 });
+  }
   c.globalAlpha = 1;
 }
 function drawAward(c) {
@@ -5355,7 +5360,7 @@ addEventListener('keydown', e => {
   if (a) { if (a === 'jump' && !keyState[e.code]) input.jumpPressed = true; keyState[e.code] = true; e.preventDefault(); }
   if (e.repeat) return;
   if (e.code === 'KeyM') { audio.setMusic(!save.music); return; }
-  if (e.code === 'Enter') input.anyPressed = true;
+  if (e.code === 'Enter' || G.state === 'intro') input.anyPressed = true;   // the level card: any key starts
   if (G.state === 'play' && (e.code === 'KeyP' || e.code === 'Escape')) { pauseGame(); e.preventDefault(); return; }
   if (G.state === 'room') {
     if (e.code === 'Escape') leaveRoom(); else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyZ') roomAction();
@@ -5381,7 +5386,7 @@ addEventListener('resize', resize);
 function bindTouch(id, key, onPress) {
   const el = document.getElementById(id), ids = new Set();
   const upd = () => { const on = ids.size > 0; if (key) { if (key === 'jump' && on && !touchState.jump) input.jumpPressed = true; touchState[key] = on; } el.classList.toggle('on', on); };
-  el.addEventListener('pointerdown', e => { e.preventDefault(); audio.init(); ids.add(e.pointerId); try { el.setPointerCapture(e.pointerId); } catch (x) { } if (onPress) onPress(); upd(); });
+  el.addEventListener('pointerdown', e => { e.preventDefault(); audio.init(); ids.add(e.pointerId); try { el.setPointerCapture(e.pointerId); } catch (x) { } if (G.state === 'intro') input.anyPressed = true; if (onPress) onPress(); upd(); });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, e => { ids.delete(e.pointerId); upd(); });
 }
 bindTouch('tl', 'left'); bindTouch('tr', 'right'); bindTouch('td', 'down', () => { input.dropPressed = true; }); bindTouch('tj', 'jump', () => { if (G.state !== 'play') input.anyPressed = true; });

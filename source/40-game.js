@@ -663,7 +663,8 @@ function update(dt) {
     updateParticles(dt); updateCamera(dt);
   } else if (G.state === 'intro') {
     G.introT += dt; updateParticles(dt);
-    if (G.introT > 0.6 && (input.jumpPressed || input.anyPressed) || G.introT > 2.6) { G.state = 'play'; tiltCenter(); }   // tilt: "level" = how she holds it now
+    // the level card waits up to 30 s, time to read it; a tap, a click or a key starts at once (tilt: "level" = how she holds it now)
+    if (G.introT > 0.6 && (input.jumpPressed || input.anyPressed) || G.introT > 30) { G.state = 'play'; tiltCenter(); }
   } else if (G.state === 'clear') {
     G.clearT += dt; const P = G.P;
     const door = G.w.goalX - P.w / 2;

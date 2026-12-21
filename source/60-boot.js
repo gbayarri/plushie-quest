@@ -71,7 +71,7 @@ addEventListener('keydown', e => {
   if (a) { if (a === 'jump' && !keyState[e.code]) input.jumpPressed = true; keyState[e.code] = true; e.preventDefault(); }
   if (e.repeat) return;
   if (e.code === 'KeyM') { audio.setMusic(!save.music); return; }
-  if (e.code === 'Enter') input.anyPressed = true;
+  if (e.code === 'Enter' || G.state === 'intro') input.anyPressed = true;   // the level card: any key starts
   if (G.state === 'play' && (e.code === 'KeyP' || e.code === 'Escape')) { pauseGame(); e.preventDefault(); return; }
   if (G.state === 'room') {
     if (e.code === 'Escape') leaveRoom(); else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyZ') roomAction();
@@ -97,7 +97,7 @@ addEventListener('resize', resize);
 function bindTouch(id, key, onPress) {
   const el = document.getElementById(id), ids = new Set();
   const upd = () => { const on = ids.size > 0; if (key) { if (key === 'jump' && on && !touchState.jump) input.jumpPressed = true; touchState[key] = on; } el.classList.toggle('on', on); };
-  el.addEventListener('pointerdown', e => { e.preventDefault(); audio.init(); ids.add(e.pointerId); try { el.setPointerCapture(e.pointerId); } catch (x) { } if (onPress) onPress(); upd(); });
+  el.addEventListener('pointerdown', e => { e.preventDefault(); audio.init(); ids.add(e.pointerId); try { el.setPointerCapture(e.pointerId); } catch (x) { } if (G.state === 'intro') input.anyPressed = true; if (onPress) onPress(); upd(); });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, e => { ids.delete(e.pointerId); upd(); });
 }
 bindTouch('tl', 'left'); bindTouch('tr', 'right'); bindTouch('td', 'down', () => { input.dropPressed = true; }); bindTouch('tj', 'jump', () => { if (G.state !== 'play') input.anyPressed = true; });
