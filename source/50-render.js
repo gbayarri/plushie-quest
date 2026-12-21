@@ -1,6 +1,7 @@
 /* ================= RENDER: world ================= */
 const cv = document.getElementById('game'), ctx = cv.getContext('2d');
 let viewW = 960, scale = 1;
+const SAFE = { l: 0, r: 0, t: 0, b: 0 };   // phones: the notch and home-bar margins (logical px); the picture fills them, the HUD and buttons stay inside
 
 function text(c, s, x, y, size, col, o) {
   o = o || {};
@@ -157,15 +158,16 @@ function pill(c, x, y, w, h) { rr(c, x, y, w, h, h / 2); fillStroke(c, 'rgba(255
 function drawHUD(c) {
   c.setTransform(scale, 0, 0, scale, 0, 0);
   const P = G.P, def = G.def;
+  const L = SAFE.l, RE = viewW - SAFE.r;   // the left and right edges, clear of a phone's notch
   // hearts
-  pill(c, 12, 10, 124, 44);
+  pill(c, L + 12, 10, 124, 44);
   for (let i = 0; i < 3; i++) {
-    heartPath(c, 38 + i * 36, 32, 12);
+    heartPath(c, L + 38 + i * 36, 32, 12);
     if (i < P.hearts) fillStroke(c, '#ff5f95', '#c4326a', 2.4); else fillStroke(c, 'rgba(255,200,220,0.5)', '#e8a0bb', 2.2);
   }
   // plushie slots for this level (right), cute things and progress (middle)
-  const sx = viewW - 12 - 4 * 40 - 56;
-  const avail = sx - 18 - 146, cw = Math.min(300, avail), cx = 146 + (avail - cw) / 2, bw = cw - 150;
+  const sx = RE - 12 - 4 * 40 - 56;
+  const avail = sx - 18 - 146 - L, cw = Math.min(300, avail), cx = L + 146 + (avail - cw) / 2, bw = cw - 150;
   pill(c, cx, 10, cw, 44);
   ITEM_DRAW.star(c, cx + 26, 32, 0.95, G.t);
   text(c, String(G.count), cx + 64, 33, 24, '#c4326a', { ol: false });
@@ -183,9 +185,9 @@ function drawHUD(c) {
     drawPlushie(c, def.plush[i], sx + 18 + i * 40, 32, won ? 36 : 30, !won);
   }
   // pause button
-  rr(c, viewW - 52, 10, 42, 44, 14); fillStroke(c, 'rgba(255,255,255,0.88)', '#ff8fb3', 3);
-  c.fillStyle = '#ff6f9f'; rr(c, viewW - 39, 22, 6, 20, 3); c.fill(); rr(c, viewW - 29, 22, 6, 20, 3); c.fill();
-  G.buttons = [{ x: viewW - 52, y: 10, w: 42, h: 44, act: pauseGame, hidden: true }];
+  rr(c, RE - 52, 10, 42, 44, 14); fillStroke(c, 'rgba(255,255,255,0.88)', '#ff8fb3', 3);
+  c.fillStyle = '#ff6f9f'; rr(c, RE - 39, 22, 6, 20, 3); c.fill(); rr(c, RE - 29, 22, 6, 20, 3); c.fill();
+  G.buttons = [{ x: RE - 60, y: 2, w: 58, h: 60, act: pauseGame, hidden: true }];   // a little bigger than drawn, for fingers
 }
 function panel(c, w, h, title) {
   const x = viewW / 2 - w / 2, y = VIEW_H / 2 - h / 2;
@@ -232,10 +234,10 @@ function drawAward(c) {
   for (let i = 0; i < 6; i++) { const a = o.t * 2 + i * TAU / 6; drawSparkle(c, cx + Math.cos(a) * 130, cy - 20 + Math.sin(a) * 100, 8 + Math.sin(o.t * 8 + i) * 4, '#fffbe0'); }
   text(c, o.isNew ? 'New plushie!' : 'Plushie!', cx, 62, 46, '#ff4f8f', { ol: '#fff', olw: 10 });
   const pl = PLUSHIES[o.id];
-  text(c, pl.name, cx, VIEW_H - 92, 30, '#7a2a4a', { ol: '#fff', olw: 8 });
-  if (pl.note) text(c, pl.note, cx, VIEW_H - 58, 18, '#5b6fd6', { ol: '#fff', olw: 5 });
+  text(c, pl.name, cx, VIEW_H - 92 - SAFE.b, 30, '#7a2a4a', { ol: '#fff', olw: 8 });
+  if (pl.note) text(c, pl.note, cx, VIEW_H - 58 - SAFE.b, 18, '#5b6fd6', { ol: '#fff', olw: 5 });
   drawHero(c, cx - 210, cy + 120, 2.4, { pose: 'cheer', face: 'wow', t: G.t, facing: 1 });
-  if (o.t > 1) text(c, 'Press jump to go on', cx, VIEW_H - 22, 16, '#ffffff', { ol: '#c4326a', olw: 4 });
+  if (o.t > 1) text(c, touchUI() ? 'Tap to go on' : 'Press jump to go on', cx, VIEW_H - 22 - SAFE.b, 16, '#ffffff', { ol: '#c4326a', olw: 4 });
 }
 function drawPause(c) {
   c.setTransform(scale, 0, 0, scale, 0, 0);
@@ -324,7 +326,7 @@ function drawTitle(c) {
     { x: bx + bw + 14, y: by + 74, w: 50, h: 50, label: save.music ? '\u266B' : '\u00D7', act: () => audio.setMusic(!save.music), size: 24 },
     ...(touchUI() ? [{ x: bx, y: by + 136, w: bw, h: 44, label: 'Tilt to run: ' + (save.tilt ? 'on' : 'off'), act: toggleTilt, size: 19 }] : [])
   ]);
-  text(c, touchUI() ? (save.tilt ? 'Tilt to run  ·  tap anywhere to jump  ·  the small button drops through' : 'Buttons at the bottom move and jump') : 'Arrows or A D to move  ·  Space or Up to jump  ·  Down to drop  ·  P to pause  ·  M for music', viewW / 2, VIEW_H - 22, 15, '#7a4a2a', { ol: 'rgba(255,240,200,0.9)', olw: 5, w: 600 });
+  text(c, touchUI() ? (save.tilt ? 'Tilt to run  ·  tap anywhere to jump  ·  on a board, a down button drops her through' : 'Buttons at the bottom move and jump  ·  on a board, a down button drops her through') : 'Arrows or A D to move  ·  Space or Up to jump  ·  Down to drop  ·  P to pause  ·  M for music', viewW / 2, VIEW_H - 22 - SAFE.b, 15, '#7a4a2a', { ol: 'rgba(255,240,200,0.9)', olw: 5, w: 600 });
 }
 function drawShelf(c) {
   c.setTransform(scale, 0, 0, scale, 0, 0);
@@ -333,7 +335,7 @@ function drawShelf(c) {
   text(c, 'Plushie shelf', viewW / 2, 40, 40, '#ff4f8f', { ol: '#fff', olw: 9 });
   const owned = save.plushies.length;
   text(c, owned + ' of 20 plushies', viewW / 2, 74, 16, '#7a2a4a', { ol: false, w: 600 });
-  const rowH = 88, top = 92, left = Math.max(16, viewW / 2 - 430), lw = 220, sw = Math.min(150, (viewW - left * 2 - lw) / 4);
+  const rowH = 88, top = 92, left = Math.max(16 + Math.max(SAFE.l, SAFE.r), viewW / 2 - 430), lw = 220, sw = Math.min(150, (viewW - left * 2 - lw) / 4);
   LEVEL_PLAN.forEach((lv, r) => {
     const y = top + r * rowH, built = LEVELS.some(L => L.n === lv.n);
     rr(c, left + lw - 14, y + 60, sw * 4 + 22, 16, 7); fillStroke(c, '#e7ae73', '#9a6a3a', 2);
@@ -347,11 +349,11 @@ function drawShelf(c) {
       else { drawGift(c, px - T / 2, py - T / 2 + 4, { count: 1, heart: (i + r) % 2 === 1, bump: 0 }, G.t * 0.3); text(c, pl.short, px, y + 68, 12, '#ffffff', { ol: '#9a6a3a', olw: 3 }); }
     });
   });
-  if (G.resetMsgT > 0) { G.resetMsgT -= 1 / 60; text(c, G.resetMsg, viewW / 2, VIEW_H - 22, 17, '#c4327a', { ol: '#ffffff', olw: 6 }); }
+  if (G.resetMsgT > 0) { G.resetMsgT -= 1 / 60; text(c, G.resetMsg, viewW / 2, VIEW_H - 22 - SAFE.b, 17, '#c4327a', { ol: '#ffffff', olw: 6 }); }
   if (!G.confirmReset) {
     menuButtons(c, [
-      { x: 16, y: 14, w: 110, h: 44, label: 'Back', act: shelfBack, size: 20 },
-      { x: viewW - 126, y: 14, w: 110, h: 44, label: 'Reset', act: () => { G.confirmReset = true; G.sel = 2; }, size: 20 }
+      { x: 16 + SAFE.l, y: 14, w: 110, h: 44, label: 'Back', act: shelfBack, size: 20 },
+      { x: viewW - 126 - SAFE.r, y: 14, w: 110, h: 44, label: 'Reset', act: () => { G.confirmReset = true; G.sel = 2; }, size: 20 }
     ]);
     return;
   }
@@ -440,7 +442,7 @@ function drawMap(c) {
   c.fillStyle = 'rgba(255,255,255,0.65)';
   for (const [cx, cy, s] of [[0.16, 128, 0.8], [0.84, 150, 0.7], [0.5, 470, 0.9]]) { cloudShape(c, viewW * cx + Math.sin(G.t * 0.3 + cx * 5) * 10, cy, s); c.fill(); }
   text(c, 'Choose a level', viewW / 2, 46, 36, '#ff4f8f', { ol: '#fff', olw: 9 });
-  const n = LEVEL_PLAN.length, pad = Math.max(80, viewW * 0.1), span = viewW - pad * 2;
+  const n = LEVEL_PLAN.length, pad = Math.max(80 + Math.max(SAFE.l, SAFE.r), viewW * 0.1), span = viewW - pad * 2;
   const pos = LEVEL_PLAN.map((lv, i) => ({ x: pad + span * i / (n - 1), y: i % 2 ? 330 : 205 }));
   c.save(); c.setLineDash([2, 13]); c.lineCap = 'round'; c.strokeStyle = '#ff9fc0'; c.lineWidth = 7;
   c.beginPath(); pos.forEach((p, i) => { if (!i) c.moveTo(p.x, p.y); else { const q = pos[i - 1], mx = (q.x + p.x) / 2; c.bezierCurveTo(mx, q.y, mx, p.y, p.x, p.y); } }); c.stroke(); c.restore();
@@ -464,21 +466,21 @@ function drawMap(c) {
   });
   G.mapSel = G.sel < btns.length ? G.sel : G.mapSel;
   const sb = btns[G.sel];
-  if (sb) { const side = sb.x + sb.w / 2 - 76 < 30 ? 1 : -1, px = sb.x + sb.w / 2 + side * 76, py = sb.y + sb.h / 2 + 46; c.fillStyle = 'rgba(160,90,60,0.18)'; ell(c, px, py + 1, 16, 4); c.fill(); drawHero(c, px, py, 1, { pose: 'idle', face: 'happy', t: G.t, facing: 1 }); }
+  if (sb) { const side = sb.x + sb.w / 2 - 76 < 30 + SAFE.l ? 1 : -1, px = sb.x + sb.w / 2 + side * 76, py = sb.y + sb.h / 2 + 46; c.fillStyle = 'rgba(160,90,60,0.18)'; ell(c, px, py + 1, 16, 4); c.fill(); drawHero(c, px, py, 1, { pose: 'idle', face: 'happy', t: G.t, facing: 1 }); }
   // the plushie room: it opens with all 20 plushies (Shift-click peeks inside, for testing)
-  const owned = allPlushieIds().filter(id => save.plushies.includes(id)).length, roomOpen = owned >= 20, hx = viewW - 96, hy = 456;
+  const owned = allPlushieIds().filter(id => save.plushies.includes(id)).length, roomOpen = owned >= 20, hx = viewW - 96 - SAFE.r, hy = 456 - SAFE.b;
   const shake = G.roomShakeT > 0 ? Math.sin(G.t * 40) * 5 * G.roomShakeT : 0, roomSel = G.sel === btns.length;
   c.save(); c.translate(hx + shake, hy); if (roomSel) c.scale(1.08, 1.08); drawRoomIcon(c, roomOpen, G.t); c.restore();
   if (roomSel) { c.save(); c.translate(hx, hy - 4); rr(c, -54, -54, 108, 98, 18); c.strokeStyle = '#ff5f95'; c.lineWidth = 4; c.stroke(); c.restore(); }
   text(c, 'Plushie room', hx, hy + 54, 15, '#7a2a4a', { ol: 'rgba(255,255,255,0.9)', olw: 5 });
   text(c, roomOpen ? 'Open!' : G.roomShakeT > 0 ? 'Collect all 20 plushies!' : owned + ' / 20 plushies', hx - (G.roomShakeT > 0 ? 30 : 0), hy + 72, 12, roomOpen ? '#ff4f8f' : '#a07a8e', { ol: 'rgba(255,255,255,0.9)', olw: 4, w: 600 });
   btns.push({ x: hx - 50, y: hy - 50, w: 100, h: 96, act: () => { if (hasAllPlushies() || G.shiftClick) openRoom(!hasAllPlushies()); else { G.roomShakeT = 1.2; audio.play('bump'); } } });
-  const shelfB = { x: viewW - 186, y: 14, w: 170, h: 44, label: 'Plushie shelf', act: () => { G.mapSel = G.sel; G.state = 'shelf'; G.from = 'map'; G.sel = 0; }, size: 19 };
-  const backB = { x: 16, y: 14, w: 110, h: 44, label: 'Back', act: () => { G.state = 'title'; G.sel = 0; }, size: 20 };
+  const shelfB = { x: viewW - 186 - SAFE.r, y: 14, w: 170, h: 44, label: 'Plushie shelf', act: () => { G.mapSel = G.sel; G.state = 'shelf'; G.from = 'map'; G.sel = 0; }, size: 19 };
+  const backB = { x: 16 + SAFE.l, y: 14, w: 110, h: 44, label: 'Back', act: () => { G.state = 'title'; G.sel = 0; }, size: 20 };
   btns.push(shelfB, backB);
   G.buttons = btns; G.sel = clamp(G.sel, 0, btns.length - 1);
   button(c, shelfB, btns.length - 2); button(c, backB, btns.length - 1);
-  text(c, document.body.classList.contains('touch') ? 'Tap a level to play' : 'Arrows to choose  ·  Space or Enter to play', viewW / 2, VIEW_H - 22, 15, '#7a4a2a', { ol: 'rgba(255,255,255,0.9)', olw: 5, w: 600 });
+  text(c, document.body.classList.contains('touch') ? 'Tap a level to play' : 'Arrows to choose  ·  Space or Enter to play', viewW / 2, VIEW_H - 22 - SAFE.b, 15, '#7a4a2a', { ol: 'rgba(255,255,255,0.9)', olw: 5, w: 600 });
 }
 /* ---------- the end: a party with her plushies ---------- */
 function drawEnding(c) {
@@ -495,7 +497,7 @@ function drawEnding(c) {
   drawParticles(c);
   text(c, 'The end!', viewW / 2, 112, 56, '#ff5f95', { ol: '#ffffff', olw: 12 });
   text(c, 'Thank you for playing!', viewW / 2, 160, 22, '#ffffff', { ol: '#7a2a8a', olw: 6 });
-  drawCuttle(c, viewW - 92, 220 + Math.sin(G.t * 1.5) * 8, { mode: 'happy', t: G.t, scale: 0.55 });
+  drawCuttle(c, viewW - 92 - SAFE.r, 220 + Math.sin(G.t * 1.5) * 8, { mode: 'happy', t: G.t, scale: 0.55 });
   // her plushies, five by five on each side; the ones still missing are shadows
   const all = LEVEL_PLAN.flatMap(l => l.plush), owned = all.filter(id => save.plushies.includes(id)).length;
   const sp = Math.min(58, (viewW / 2 - 70) / 5), sz = Math.min(50, sp - 6);
@@ -509,10 +511,10 @@ function drawEnding(c) {
   drawHero(c, viewW / 2, fy + 2, 2.1, { pose: 'cheer', face: 'happy', t: G.t, facing: 1 });
   text(c, owned === 20 ? 'All 20 plushies! Your plushie room is open!' : 'You have ' + owned + ' of 20 plushies', viewW / 2, 196, 18, '#ffffff', { ol: '#7a2a8a', olw: 5 });
   const eb = [
-    { x: 16, y: VIEW_H - 62, w: 170, h: 46, label: 'Plushie shelf', act: () => { G.state = 'shelf'; G.sel = 0; G.from = 'map'; }, size: 19 },
-    { x: viewW - 186, y: VIEW_H - 62, w: 170, h: 46, label: 'Level map', act: openMap, size: 19 }
+    { x: 16 + SAFE.l, y: VIEW_H - 62 - SAFE.b, w: 170, h: 46, label: 'Plushie shelf', act: () => { G.state = 'shelf'; G.sel = 0; G.from = 'map'; }, size: 19 },
+    { x: viewW - 186 - SAFE.r, y: VIEW_H - 62 - SAFE.b, w: 170, h: 46, label: 'Level map', act: openMap, size: 19 }
   ];
-  if (owned === 20) eb.push({ x: viewW / 2 - 95, y: VIEW_H - 62, w: 190, h: 46, label: 'Plushie room', act: () => openRoom(false), size: 19 });
+  if (owned === 20) eb.push({ x: viewW / 2 - 95, y: VIEW_H - 62 - SAFE.b, w: 190, h: 46, label: 'Plushie room', act: () => openRoom(false), size: 19 });
   menuButtons(c, eb);
 }
 function render() {

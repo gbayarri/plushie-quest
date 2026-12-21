@@ -29,25 +29,30 @@ body{background:radial-gradient(circle at 20% 15%,#fff3f8 0,transparent 40%),rad
   box-shadow:0 10px 0 #e7648f,0 18px 40px rgba(180,60,110,.35)}
 #frame::before{content:"";position:absolute;inset:3px;border-radius:23px;border:2px dashed rgba(255,255,255,.75);pointer-events:none}
 canvas{display:block;border-radius:19px;background:#bfe9ff;outline:none}
-#touch{position:absolute;inset:0;pointer-events:none;display:none}
-body.touch #touch{display:block}
-.tb{position:absolute;bottom:14px;width:76px;height:76px;border-radius:50%;pointer-events:auto;border:3px solid rgba(255,255,255,.9);
+#touch{position:absolute;inset:0;pointer-events:none;display:none;--sl:0px;--sr:0px;--sb:0px}
+body.touch.playing #touch{display:block}
+.tb{position:absolute;bottom:calc(14px + var(--sb));width:76px;height:76px;border-radius:50%;pointer-events:auto;border:3px solid rgba(255,255,255,.9);
   background:rgba(255,120,170,.45);box-shadow:0 4px 0 rgba(200,60,110,.45);display:flex;align-items:center;justify-content:center;touch-action:none}
 .tb.on{background:rgba(255,90,150,.75);transform:translateY(3px);box-shadow:0 1px 0 rgba(200,60,110,.45)}
 .tb svg{width:38px;height:38px;fill:#fff}
-#tl{left:14px}#tr{left:104px}#tj{right:14px;width:92px;height:92px}#td{right:118px;width:64px;height:64px;bottom:20px}
-/* phones and tablets: the game fills the screen inside the notch-safe area, without the frame */
-body.touch #wrap{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#tl{left:calc(14px + var(--sl))}#tr{left:calc(104px + var(--sl))}#tj{right:calc(14px + var(--sr));width:92px;height:92px}
+/* the down button shows only on a board, where it drops her through */
+#td{right:calc(118px + var(--sr));width:64px;height:64px;bottom:calc(20px + var(--sb));opacity:0;pointer-events:none;transition:opacity .15s}
+#td.show{opacity:1;pointer-events:auto}
+/* phones and tablets: the game fills the whole screen, edge to edge, without the frame; the HUD and the buttons keep
+   clear of the notch and the home bar (the game measures them with the hidden #sa) */
+body.touch{background:#2b1d33}
+body.touch #wrap{padding:0}
 body.touch #frame{padding:0;background:none;box-shadow:none;border-radius:0}
 body.touch #frame::before{display:none}
 body.touch canvas{border-radius:0}
-/* tilt to run: no arrow or jump buttons (a tap anywhere jumps); the small drop button stays */
+/* a phone or tablet held upright: the game stays landscape, drawn a quarter turn round (the game sets the size and the turn) */
+body.rot #wrap{inset:auto;left:0;top:0;transform-origin:0 0}
+/* tilt to run: no arrow or jump buttons (a tap anywhere jumps); the down button still shows on boards */
 body.tilt #tl,body.tilt #tr,body.tilt #tj{display:none}
-#rotate{display:none}
-body.portrait #rotate{display:block;position:absolute;left:0;right:0;top:calc(100% + 146px);text-align:center;font-weight:600;font-size:17px;color:#c4326a}
-body.portrait #wrap{align-items:flex-start;padding-top:max(16px,env(safe-area-inset-top))}
-body.portrait #touch{inset:auto 0 auto 0;top:calc(100% + 12px);height:120px}
-@media (prefers-reduced-motion:reduce){.tb{transition:none}}
+#sa{position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+@media (prefers-reduced-motion:reduce){.tb,#td{transition:none}}
 </style>
 </head>
 <body>
@@ -60,9 +65,9 @@ body.portrait #touch{inset:auto 0 auto 0;top:calc(100% + 12px);height:120px}
       <div class="tb" id="td"><svg viewBox="0 0 24 24"><path d="M4.5 8.5 12 17l7.5-8.5z"/></svg></div>
       <div class="tb" id="tj"><svg viewBox="0 0 24 24"><path d="M12 3.5 21 15H3z"/></svg></div>
     </div>
-    <div id="rotate" aria-hidden="true">Turn your phone sideways for a bigger game</div>
   </div>
 </div>
+<div id="sa" aria-hidden="true"></div>
 <script>
 {
 "use strict";

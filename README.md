@@ -22,7 +22,9 @@ for the mussels. Five levels, twenty plushies and a plushie room. It is one web 
 - iPhone or iPad: open the link in Safari, then Share, Add to Home Screen.
 - Android: open the link in Chrome, then the menu, Install app (or Add to Home screen).
 
-The app opens full screen, sideways, and works offline after the first time. Progress is saved on each device.
+The app fills the whole screen and always plays sideways: held upright, it shows the game turned, so turn the phone
+(iPhones do not let a web app turn the screen by itself). It works offline after the first time. Progress is saved on
+each device. On an iPhone the game plays sound even with the silent switch on: Music and Sounds are in the pause menu.
 
 ## Update it
 
@@ -32,5 +34,6 @@ the app is opened with internet.
 ## Controls
 
 - Keyboard: arrows or A and D to move, Space or Up to jump, Down to drop through boards, P to pause, M for music.
-- Phones and tablets: buttons at the bottom. "Tilt to run" (title screen or pause menu): tilt the phone to run,
-  tap anywhere to jump, the small button drops through boards. iPhones and iPads ask for permission to use motion.
+- Phones and tablets: buttons at the bottom, shown while playing. On a board a down button appears: hold it to drop
+  through. "Tilt to run" (title screen or pause menu): tilt the phone to run, tap anywhere to jump. iPhones and iPads
+  ask for permission to use motion.

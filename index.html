@@ -29,25 +29,30 @@ body{background:radial-gradient(circle at 20% 15%,#fff3f8 0,transparent 40%),rad
   box-shadow:0 10px 0 #e7648f,0 18px 40px rgba(180,60,110,.35)}
 #frame::before{content:"";position:absolute;inset:3px;border-radius:23px;border:2px dashed rgba(255,255,255,.75);pointer-events:none}
 canvas{display:block;border-radius:19px;background:#bfe9ff;outline:none}
-#touch{position:absolute;inset:0;pointer-events:none;display:none}
-body.touch #touch{display:block}
-.tb{position:absolute;bottom:14px;width:76px;height:76px;border-radius:50%;pointer-events:auto;border:3px solid rgba(255,255,255,.9);
+#touch{position:absolute;inset:0;pointer-events:none;display:none;--sl:0px;--sr:0px;--sb:0px}
+body.touch.playing #touch{display:block}
+.tb{position:absolute;bottom:calc(14px + var(--sb));width:76px;height:76px;border-radius:50%;pointer-events:auto;border:3px solid rgba(255,255,255,.9);
   background:rgba(255,120,170,.45);box-shadow:0 4px 0 rgba(200,60,110,.45);display:flex;align-items:center;justify-content:center;touch-action:none}
 .tb.on{background:rgba(255,90,150,.75);transform:translateY(3px);box-shadow:0 1px 0 rgba(200,60,110,.45)}
 .tb svg{width:38px;height:38px;fill:#fff}
-#tl{left:14px}#tr{left:104px}#tj{right:14px;width:92px;height:92px}#td{right:118px;width:64px;height:64px;bottom:20px}
-/* phones and tablets: the game fills the screen inside the notch-safe area, without the frame */
-body.touch #wrap{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#tl{left:calc(14px + var(--sl))}#tr{left:calc(104px + var(--sl))}#tj{right:calc(14px + var(--sr));width:92px;height:92px}
+/* the down button shows only on a board, where it drops her through */
+#td{right:calc(118px + var(--sr));width:64px;height:64px;bottom:calc(20px + var(--sb));opacity:0;pointer-events:none;transition:opacity .15s}
+#td.show{opacity:1;pointer-events:auto}
+/* phones and tablets: the game fills the whole screen, edge to edge, without the frame; the HUD and the buttons keep
+   clear of the notch and the home bar (the game measures them with the hidden #sa) */
+body.touch{background:#2b1d33}
+body.touch #wrap{padding:0}
 body.touch #frame{padding:0;background:none;box-shadow:none;border-radius:0}
 body.touch #frame::before{display:none}
 body.touch canvas{border-radius:0}
-/* tilt to run: no arrow or jump buttons (a tap anywhere jumps); the small drop button stays */
+/* a phone or tablet held upright: the game stays landscape, drawn a quarter turn round (the game sets the size and the turn) */
+body.rot #wrap{inset:auto;left:0;top:0;transform-origin:0 0}
+/* tilt to run: no arrow or jump buttons (a tap anywhere jumps); the down button still shows on boards */
 body.tilt #tl,body.tilt #tr,body.tilt #tj{display:none}
-#rotate{display:none}
-body.portrait #rotate{display:block;position:absolute;left:0;right:0;top:calc(100% + 146px);text-align:center;font-weight:600;font-size:17px;color:#c4326a}
-body.portrait #wrap{align-items:flex-start;padding-top:max(16px,env(safe-area-inset-top))}
-body.portrait #touch{inset:auto 0 auto 0;top:calc(100% + 12px);height:120px}
-@media (prefers-reduced-motion:reduce){.tb{transition:none}}
+#sa{position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+@media (prefers-reduced-motion:reduce){.tb,#td{transition:none}}
 </style>
 </head>
 <body>
@@ -60,9 +65,9 @@ body.portrait #touch{inset:auto 0 auto 0;top:calc(100% + 12px);height:120px}
       <div class="tb" id="td"><svg viewBox="0 0 24 24"><path d="M4.5 8.5 12 17l7.5-8.5z"/></svg></div>
       <div class="tb" id="tj"><svg viewBox="0 0 24 24"><path d="M12 3.5 21 15H3z"/></svg></div>
     </div>
-    <div id="rotate" aria-hidden="true">Turn your phone sideways for a bigger game</div>
   </div>
 </div>
+<div id="sa" aria-hidden="true"></div>
 <script>
 {
 "use strict";
@@ -151,10 +156,13 @@ function pollInput() {
 function clearPresses() { input.jumpPressed = false; input.pausePressed = false; input.anyPressed = false; input.padPressed = false; }
 
 /* ---------- audio (Web Audio synth, starts on first gesture) ---------- */
+// iPhone and iPad: web sound obeys the silent switch unless the page plays like music does, and it can only start
+// when a finger lifts (a finger touching down does not count), so unlock() also runs on every lift, click and key
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older Safari: no such setting */ }
 const audio = {
   ctx: null, master: null, mus: null, sfx: null, playing: false, nextT: 0, step: 0, timer: null, noiseBuf: null,
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume().catch(() => {}); return; }
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
       this.ctx = new AC();
@@ -166,6 +174,11 @@ const audio = {
       this.noiseBuf = buf;
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     } catch (e) { this.ctx = null; }
+  },
+  unlock() {   // a finger lift, a click or a key: starts the sound, or wakes it after a call or a trip to the home screen
+    this.init();
+    if (!this.ctx || this.ctx.state === 'running') return;
+    try { const s = this.ctx.createBufferSource(); s.buffer = this.ctx.createBuffer(1, 1, 22050); s.connect(this.ctx.destination); s.start(0); } catch (e) { /* nothing to wake */ }
   },
   tone(f0, f1, dur, type, vol, when, dest) {
     if (!this.ctx) return;
@@ -4429,6 +4442,7 @@ function resumeGame() { G.state = 'play'; G.acc = 0; audio.startMusic(); tiltCen
 /* ================= RENDER: world ================= */
 const cv = document.getElementById('game'), ctx = cv.getContext('2d');
 let viewW = 960, scale = 1;
+const SAFE = { l: 0, r: 0, t: 0, b: 0 };   // phones: the notch and home-bar margins (logical px); the picture fills them, the HUD and buttons stay inside
 
 function text(c, s, x, y, size, col, o) {
   o = o || {};
@@ -4585,15 +4599,16 @@ function pill(c, x, y, w, h) { rr(c, x, y, w, h, h / 2); fillStroke(c, 'rgba(255
 function drawHUD(c) {
   c.setTransform(scale, 0, 0, scale, 0, 0);
   const P = G.P, def = G.def;
+  const L = SAFE.l, RE = viewW - SAFE.r;   // the left and right edges, clear of a phone's notch
   // hearts
-  pill(c, 12, 10, 124, 44);
+  pill(c, L + 12, 10, 124, 44);
   for (let i = 0; i < 3; i++) {
-    heartPath(c, 38 + i * 36, 32, 12);
+    heartPath(c, L + 38 + i * 36, 32, 12);
     if (i < P.hearts) fillStroke(c, '#ff5f95', '#c4326a', 2.4); else fillStroke(c, 'rgba(255,200,220,0.5)', '#e8a0bb', 2.2);
   }
   // plushie slots for this level (right), cute things and progress (middle)
-  const sx = viewW - 12 - 4 * 40 - 56;
-  const avail = sx - 18 - 146, cw = Math.min(300, avail), cx = 146 + (avail - cw) / 2, bw = cw - 150;
+  const sx = RE - 12 - 4 * 40 - 56;
+  const avail = sx - 18 - 146 - L, cw = Math.min(300, avail), cx = L + 146 + (avail - cw) / 2, bw = cw - 150;
   pill(c, cx, 10, cw, 44);
   ITEM_DRAW.star(c, cx + 26, 32, 0.95, G.t);
   text(c, String(G.count), cx + 64, 33, 24, '#c4326a', { ol: false });
@@ -4611,9 +4626,9 @@ function drawHUD(c) {
     drawPlushie(c, def.plush[i], sx + 18 + i * 40, 32, won ? 36 : 30, !won);
   }
   // pause button
-  rr(c, viewW - 52, 10, 42, 44, 14); fillStroke(c, 'rgba(255,255,255,0.88)', '#ff8fb3', 3);
-  c.fillStyle = '#ff6f9f'; rr(c, viewW - 39, 22, 6, 20, 3); c.fill(); rr(c, viewW - 29, 22, 6, 20, 3); c.fill();
-  G.buttons = [{ x: viewW - 52, y: 10, w: 42, h: 44, act: pauseGame, hidden: true }];
+  rr(c, RE - 52, 10, 42, 44, 14); fillStroke(c, 'rgba(255,255,255,0.88)', '#ff8fb3', 3);
+  c.fillStyle = '#ff6f9f'; rr(c, RE - 39, 22, 6, 20, 3); c.fill(); rr(c, RE - 29, 22, 6, 20, 3); c.fill();
+  G.buttons = [{ x: RE - 60, y: 2, w: 58, h: 60, act: pauseGame, hidden: true }];   // a little bigger than drawn, for fingers
 }
 function panel(c, w, h, title) {
   const x = viewW / 2 - w / 2, y = VIEW_H / 2 - h / 2;
@@ -4660,10 +4675,10 @@ function drawAward(c) {
   for (let i = 0; i < 6; i++) { const a = o.t * 2 + i * TAU / 6; drawSparkle(c, cx + Math.cos(a) * 130, cy - 20 + Math.sin(a) * 100, 8 + Math.sin(o.t * 8 + i) * 4, '#fffbe0'); }
   text(c, o.isNew ? 'New plushie!' : 'Plushie!', cx, 62, 46, '#ff4f8f', { ol: '#fff', olw: 10 });
   const pl = PLUSHIES[o.id];
-  text(c, pl.name, cx, VIEW_H - 92, 30, '#7a2a4a', { ol: '#fff', olw: 8 });
-  if (pl.note) text(c, pl.note, cx, VIEW_H - 58, 18, '#5b6fd6', { ol: '#fff', olw: 5 });
+  text(c, pl.name, cx, VIEW_H - 92 - SAFE.b, 30, '#7a2a4a', { ol: '#fff', olw: 8 });
+  if (pl.note) text(c, pl.note, cx, VIEW_H - 58 - SAFE.b, 18, '#5b6fd6', { ol: '#fff', olw: 5 });
   drawHero(c, cx - 210, cy + 120, 2.4, { pose: 'cheer', face: 'wow', t: G.t, facing: 1 });
-  if (o.t > 1) text(c, 'Press jump to go on', cx, VIEW_H - 22, 16, '#ffffff', { ol: '#c4326a', olw: 4 });
+  if (o.t > 1) text(c, touchUI() ? 'Tap to go on' : 'Press jump to go on', cx, VIEW_H - 22 - SAFE.b, 16, '#ffffff', { ol: '#c4326a', olw: 4 });
 }
 function drawPause(c) {
   c.setTransform(scale, 0, 0, scale, 0, 0);
@@ -4752,7 +4767,7 @@ function drawTitle(c) {
     { x: bx + bw + 14, y: by + 74, w: 50, h: 50, label: save.music ? '\u266B' : '\u00D7', act: () => audio.setMusic(!save.music), size: 24 },
     ...(touchUI() ? [{ x: bx, y: by + 136, w: bw, h: 44, label: 'Tilt to run: ' + (save.tilt ? 'on' : 'off'), act: toggleTilt, size: 19 }] : [])
   ]);
-  text(c, touchUI() ? (save.tilt ? 'Tilt to run  ·  tap anywhere to jump  ·  the small button drops through' : 'Buttons at the bottom move and jump') : 'Arrows or A D to move  ·  Space or Up to jump  ·  Down to drop  ·  P to pause  ·  M for music', viewW / 2, VIEW_H - 22, 15, '#7a4a2a', { ol: 'rgba(255,240,200,0.9)', olw: 5, w: 600 });
+  text(c, touchUI() ? (save.tilt ? 'Tilt to run  ·  tap anywhere to jump  ·  on a board, a down button drops her through' : 'Buttons at the bottom move and jump  ·  on a board, a down button drops her through') : 'Arrows or A D to move  ·  Space or Up to jump  ·  Down to drop  ·  P to pause  ·  M for music', viewW / 2, VIEW_H - 22 - SAFE.b, 15, '#7a4a2a', { ol: 'rgba(255,240,200,0.9)', olw: 5, w: 600 });
 }
 function drawShelf(c) {
   c.setTransform(scale, 0, 0, scale, 0, 0);
@@ -4761,7 +4776,7 @@ function drawShelf(c) {
   text(c, 'Plushie shelf', viewW / 2, 40, 40, '#ff4f8f', { ol: '#fff', olw: 9 });
   const owned = save.plushies.length;
   text(c, owned + ' of 20 plushies', viewW / 2, 74, 16, '#7a2a4a', { ol: false, w: 600 });
-  const rowH = 88, top = 92, left = Math.max(16, viewW / 2 - 430), lw = 220, sw = Math.min(150, (viewW - left * 2 - lw) / 4);
+  const rowH = 88, top = 92, left = Math.max(16 + Math.max(SAFE.l, SAFE.r), viewW / 2 - 430), lw = 220, sw = Math.min(150, (viewW - left * 2 - lw) / 4);
   LEVEL_PLAN.forEach((lv, r) => {
     const y = top + r * rowH, built = LEVELS.some(L => L.n === lv.n);
     rr(c, left + lw - 14, y + 60, sw * 4 + 22, 16, 7); fillStroke(c, '#e7ae73', '#9a6a3a', 2);
@@ -4775,11 +4790,11 @@ function drawShelf(c) {
       else { drawGift(c, px - T / 2, py - T / 2 + 4, { count: 1, heart: (i + r) % 2 === 1, bump: 0 }, G.t * 0.3); text(c, pl.short, px, y + 68, 12, '#ffffff', { ol: '#9a6a3a', olw: 3 }); }
     });
   });
-  if (G.resetMsgT > 0) { G.resetMsgT -= 1 / 60; text(c, G.resetMsg, viewW / 2, VIEW_H - 22, 17, '#c4327a', { ol: '#ffffff', olw: 6 }); }
+  if (G.resetMsgT > 0) { G.resetMsgT -= 1 / 60; text(c, G.resetMsg, viewW / 2, VIEW_H - 22 - SAFE.b, 17, '#c4327a', { ol: '#ffffff', olw: 6 }); }
   if (!G.confirmReset) {
     menuButtons(c, [
-      { x: 16, y: 14, w: 110, h: 44, label: 'Back', act: shelfBack, size: 20 },
-      { x: viewW - 126, y: 14, w: 110, h: 44, label: 'Reset', act: () => { G.confirmReset = true; G.sel = 2; }, size: 20 }
+      { x: 16 + SAFE.l, y: 14, w: 110, h: 44, label: 'Back', act: shelfBack, size: 20 },
+      { x: viewW - 126 - SAFE.r, y: 14, w: 110, h: 44, label: 'Reset', act: () => { G.confirmReset = true; G.sel = 2; }, size: 20 }
     ]);
     return;
   }
@@ -4868,7 +4883,7 @@ function drawMap(c) {
   c.fillStyle = 'rgba(255,255,255,0.65)';
   for (const [cx, cy, s] of [[0.16, 128, 0.8], [0.84, 150, 0.7], [0.5, 470, 0.9]]) { cloudShape(c, viewW * cx + Math.sin(G.t * 0.3 + cx * 5) * 10, cy, s); c.fill(); }
   text(c, 'Choose a level', viewW / 2, 46, 36, '#ff4f8f', { ol: '#fff', olw: 9 });
-  const n = LEVEL_PLAN.length, pad = Math.max(80, viewW * 0.1), span = viewW - pad * 2;
+  const n = LEVEL_PLAN.length, pad = Math.max(80 + Math.max(SAFE.l, SAFE.r), viewW * 0.1), span = viewW - pad * 2;
   const pos = LEVEL_PLAN.map((lv, i) => ({ x: pad + span * i / (n - 1), y: i % 2 ? 330 : 205 }));
   c.save(); c.setLineDash([2, 13]); c.lineCap = 'round'; c.strokeStyle = '#ff9fc0'; c.lineWidth = 7;
   c.beginPath(); pos.forEach((p, i) => { if (!i) c.moveTo(p.x, p.y); else { const q = pos[i - 1], mx = (q.x + p.x) / 2; c.bezierCurveTo(mx, q.y, mx, p.y, p.x, p.y); } }); c.stroke(); c.restore();
@@ -4892,21 +4907,21 @@ function drawMap(c) {
   });
   G.mapSel = G.sel < btns.length ? G.sel : G.mapSel;
   const sb = btns[G.sel];
-  if (sb) { const side = sb.x + sb.w / 2 - 76 < 30 ? 1 : -1, px = sb.x + sb.w / 2 + side * 76, py = sb.y + sb.h / 2 + 46; c.fillStyle = 'rgba(160,90,60,0.18)'; ell(c, px, py + 1, 16, 4); c.fill(); drawHero(c, px, py, 1, { pose: 'idle', face: 'happy', t: G.t, facing: 1 }); }
+  if (sb) { const side = sb.x + sb.w / 2 - 76 < 30 + SAFE.l ? 1 : -1, px = sb.x + sb.w / 2 + side * 76, py = sb.y + sb.h / 2 + 46; c.fillStyle = 'rgba(160,90,60,0.18)'; ell(c, px, py + 1, 16, 4); c.fill(); drawHero(c, px, py, 1, { pose: 'idle', face: 'happy', t: G.t, facing: 1 }); }
   // the plushie room: it opens with all 20 plushies (Shift-click peeks inside, for testing)
-  const owned = allPlushieIds().filter(id => save.plushies.includes(id)).length, roomOpen = owned >= 20, hx = viewW - 96, hy = 456;
+  const owned = allPlushieIds().filter(id => save.plushies.includes(id)).length, roomOpen = owned >= 20, hx = viewW - 96 - SAFE.r, hy = 456 - SAFE.b;
   const shake = G.roomShakeT > 0 ? Math.sin(G.t * 40) * 5 * G.roomShakeT : 0, roomSel = G.sel === btns.length;
   c.save(); c.translate(hx + shake, hy); if (roomSel) c.scale(1.08, 1.08); drawRoomIcon(c, roomOpen, G.t); c.restore();
   if (roomSel) { c.save(); c.translate(hx, hy - 4); rr(c, -54, -54, 108, 98, 18); c.strokeStyle = '#ff5f95'; c.lineWidth = 4; c.stroke(); c.restore(); }
   text(c, 'Plushie room', hx, hy + 54, 15, '#7a2a4a', { ol: 'rgba(255,255,255,0.9)', olw: 5 });
   text(c, roomOpen ? 'Open!' : G.roomShakeT > 0 ? 'Collect all 20 plushies!' : owned + ' / 20 plushies', hx - (G.roomShakeT > 0 ? 30 : 0), hy + 72, 12, roomOpen ? '#ff4f8f' : '#a07a8e', { ol: 'rgba(255,255,255,0.9)', olw: 4, w: 600 });
   btns.push({ x: hx - 50, y: hy - 50, w: 100, h: 96, act: () => { if (hasAllPlushies() || G.shiftClick) openRoom(!hasAllPlushies()); else { G.roomShakeT = 1.2; audio.play('bump'); } } });
-  const shelfB = { x: viewW - 186, y: 14, w: 170, h: 44, label: 'Plushie shelf', act: () => { G.mapSel = G.sel; G.state = 'shelf'; G.from = 'map'; G.sel = 0; }, size: 19 };
-  const backB = { x: 16, y: 14, w: 110, h: 44, label: 'Back', act: () => { G.state = 'title'; G.sel = 0; }, size: 20 };
+  const shelfB = { x: viewW - 186 - SAFE.r, y: 14, w: 170, h: 44, label: 'Plushie shelf', act: () => { G.mapSel = G.sel; G.state = 'shelf'; G.from = 'map'; G.sel = 0; }, size: 19 };
+  const backB = { x: 16 + SAFE.l, y: 14, w: 110, h: 44, label: 'Back', act: () => { G.state = 'title'; G.sel = 0; }, size: 20 };
   btns.push(shelfB, backB);
   G.buttons = btns; G.sel = clamp(G.sel, 0, btns.length - 1);
   button(c, shelfB, btns.length - 2); button(c, backB, btns.length - 1);
-  text(c, document.body.classList.contains('touch') ? 'Tap a level to play' : 'Arrows to choose  ·  Space or Enter to play', viewW / 2, VIEW_H - 22, 15, '#7a4a2a', { ol: 'rgba(255,255,255,0.9)', olw: 5, w: 600 });
+  text(c, document.body.classList.contains('touch') ? 'Tap a level to play' : 'Arrows to choose  ·  Space or Enter to play', viewW / 2, VIEW_H - 22 - SAFE.b, 15, '#7a4a2a', { ol: 'rgba(255,255,255,0.9)', olw: 5, w: 600 });
 }
 /* ---------- the end: a party with her plushies ---------- */
 function drawEnding(c) {
@@ -4923,7 +4938,7 @@ function drawEnding(c) {
   drawParticles(c);
   text(c, 'The end!', viewW / 2, 112, 56, '#ff5f95', { ol: '#ffffff', olw: 12 });
   text(c, 'Thank you for playing!', viewW / 2, 160, 22, '#ffffff', { ol: '#7a2a8a', olw: 6 });
-  drawCuttle(c, viewW - 92, 220 + Math.sin(G.t * 1.5) * 8, { mode: 'happy', t: G.t, scale: 0.55 });
+  drawCuttle(c, viewW - 92 - SAFE.r, 220 + Math.sin(G.t * 1.5) * 8, { mode: 'happy', t: G.t, scale: 0.55 });
   // her plushies, five by five on each side; the ones still missing are shadows
   const all = LEVEL_PLAN.flatMap(l => l.plush), owned = all.filter(id => save.plushies.includes(id)).length;
   const sp = Math.min(58, (viewW / 2 - 70) / 5), sz = Math.min(50, sp - 6);
@@ -4937,10 +4952,10 @@ function drawEnding(c) {
   drawHero(c, viewW / 2, fy + 2, 2.1, { pose: 'cheer', face: 'happy', t: G.t, facing: 1 });
   text(c, owned === 20 ? 'All 20 plushies! Your plushie room is open!' : 'You have ' + owned + ' of 20 plushies', viewW / 2, 196, 18, '#ffffff', { ol: '#7a2a8a', olw: 5 });
   const eb = [
-    { x: 16, y: VIEW_H - 62, w: 170, h: 46, label: 'Plushie shelf', act: () => { G.state = 'shelf'; G.sel = 0; G.from = 'map'; }, size: 19 },
-    { x: viewW - 186, y: VIEW_H - 62, w: 170, h: 46, label: 'Level map', act: openMap, size: 19 }
+    { x: 16 + SAFE.l, y: VIEW_H - 62 - SAFE.b, w: 170, h: 46, label: 'Plushie shelf', act: () => { G.state = 'shelf'; G.sel = 0; G.from = 'map'; }, size: 19 },
+    { x: viewW - 186 - SAFE.r, y: VIEW_H - 62 - SAFE.b, w: 170, h: 46, label: 'Level map', act: openMap, size: 19 }
   ];
-  if (owned === 20) eb.push({ x: viewW / 2 - 95, y: VIEW_H - 62, w: 190, h: 46, label: 'Plushie room', act: () => openRoom(false), size: 19 });
+  if (owned === 20) eb.push({ x: viewW / 2 - 95, y: VIEW_H - 62 - SAFE.b, w: 190, h: 46, label: 'Plushie room', act: () => openRoom(false), size: 19 });
   menuButtons(c, eb);
 }
 function render() {
@@ -4974,16 +4989,19 @@ function render() {
 const ROOM_WALLS = 5, ROOM_RUGS = 4;
 const allPlushieIds = () => LEVEL_PLAN.reduce((a, l) => a.concat(l.plush), []);
 const hasAllPlushies = () => allPlushieIds().every(id => save.plushies.includes(id));
-const R = { toys: [], girl: null, drag: null, cursor: { x: 340, y: 300 }, kb: false, cheerT: 0, bubble: null, layoutW: 0 };
+const R = { toys: [], girl: null, drag: null, cursor: { x: 340, y: 300 }, kb: false, cheerT: 0, bubble: null, span: null };
+const roomSpan = () => [SAFE.l, viewW - SAFE.r];   // the part of the room clear of a phone's notch: furniture and buttons stay inside
 
 function roomLayout(W) {
+  const a = SAFE.l, b = W - SAFE.r, wx = a + Math.round((b - a) * 0.31);
   const L = {
+    a, b,
     floorTop: 408, floorBot: 546,
-    bed: { x0: 30, x1: 296, top: 336, front: 432 },
-    shelf1: { x0: W - 306, x1: W - 48, y: 196 }, shelf2: { x0: W - 306, x1: W - 48, y: 292 },
-    win: { x0: Math.round(W * 0.31), x1: Math.round(W * 0.31) + 150, y0: 70, y1: 250 },
-    bag: { x: W - 236, top: 452, front: 508, w: 112 },
-    box: { x0: W - 142, x1: W - 40, top: 460, front: 522 }
+    bed: { x0: a + 30, x1: a + 296, top: 336, front: 432 },
+    shelf1: { x0: b - 306, x1: b - 48, y: 196 }, shelf2: { x0: b - 306, x1: b - 48, y: 292 },
+    win: { x0: wx, x1: wx + 150, y0: 70, y1: 250 },
+    bag: { x: b - 236, top: 452, front: 508, w: 112 },
+    box: { x0: b - 142, x1: b - 40, top: 460, front: 522 }
   };
   L.surfaces = [
     { x0: L.bed.x0 + 12, x1: L.bed.x1 - 12, y: L.bed.top, front: L.bed.front },
@@ -5010,24 +5028,24 @@ function roomTidyPositions(W) {
     if (i < 5) pos[id] = [L.shelf1.x0 + 28 + k * ((L.shelf1.x1 - L.shelf1.x0 - 56) / 4), L.shelf1.y];
     else if (i < 10) pos[id] = [L.shelf2.x0 + 28 + k * ((L.shelf2.x1 - L.shelf2.x0 - 56) / 4), L.shelf2.y];
     else if (i < 15) pos[id] = [L.bed.x0 + 40 + k * ((L.bed.x1 - L.bed.x0 - 80) / 4), L.bed.top];
-    else pos[id] = [W * 0.1 + k * (W * 0.62 / 4), 530 - (k % 2) * 14];
+    else pos[id] = [L.a + (L.b - L.a) * 0.1 + k * ((L.b - L.a) * 0.62 / 4), 530 - (k % 2) * 14];
   });
   return pos;
 }
 function openRoom(preview) {
   G.state = 'room'; G.sel = -1; R.preview = !!preview; R.drag = null; R.bubble = null; R.cheerT = 0;
-  const W = viewW, sr = save.room || {}, tidy = roomTidyPositions(W), sp = sr.toys || {};
-  R.layoutW = W;
-  R.toys = allPlushieIds().map(id => { const p = sp[id] ? [sp[id][0] * W, sp[id][1]] : tidy[id]; return { id, x: p[0], y: p[1], ty: p[1], vy: 0, hop: 0 }; });
-  const gp = sr.girl ? [sr.girl[0] * W, sr.girl[1]] : [W * 0.56, 486];
+  const sr = save.room || {}, tidy = roomTidyPositions(viewW), sp = sr.toys || {}, [a, b] = roomSpan(), fx = f => a + f * (b - a);
+  R.span = [a, b];
+  R.toys = allPlushieIds().map(id => { const p = sp[id] ? [fx(sp[id][0]), sp[id][1]] : tidy[id]; return { id, x: p[0], y: p[1], ty: p[1], vy: 0, hop: 0 }; });
+  const gp = sr.girl ? [fx(sr.girl[0]), sr.girl[1]] : [fx(0.56), 486];
   R.girl = { girl: true, x: gp[0], y: gp[1], ty: gp[1], vy: 0, hop: 0 };
-  R.cursor = { x: W / 2, y: 360 };
+  R.cursor = { x: (a + b) / 2, y: 360 };
   audio.stopMusic(); audio.song = SONGS.forest; audio.startMusic();
 }
 function saveRoom() {
-  const W = viewW, toys = {};
-  for (const o of R.toys) toys[o.id] = [+(o.x / W).toFixed(5), Math.round(o.ty)];
-  save.room = Object.assign({}, save.room, { toys, girl: [+(R.girl.x / W).toFixed(5), Math.round(R.girl.ty)] });
+  const [a, b] = roomSpan(), f = x => +((x - a) / (b - a)).toFixed(5), toys = {};   // a fraction of the way across the room
+  for (const o of R.toys) toys[o.id] = [f(o.x), Math.round(o.ty)];
+  save.room = Object.assign({}, save.room, { toys, girl: [f(R.girl.x), Math.round(R.girl.ty)] });
   writeSave();
 }
 function roomSet(key, v) { save.room = Object.assign({}, save.room, { [key]: v }); writeSave(); }
@@ -5035,7 +5053,7 @@ function leaveRoom() { saveRoom(); audio.stopMusic(); openMap(); }
 function roomTidy() {
   const tidy = roomTidyPositions(viewW);
   for (const o of R.toys) { o.x = tidy[o.id][0]; o.ty = tidy[o.id][1]; o.y = o.ty - 120 - Math.random() * 80; o.vy = 0; }
-  R.girl.x = viewW * 0.56; R.girl.ty = 486; R.girl.y = 486;
+  const [a, b] = roomSpan(); R.girl.x = a + (b - a) * 0.56; R.girl.ty = 486; R.girl.y = 486;
   audio.play('check'); saveRoom();
 }
 // the things she can grab, topmost first
@@ -5059,7 +5077,7 @@ function roomDrop() {
     return;
   }
   const L = roomLayout(viewW);
-  o.x = clamp(o.x, 24, viewW - 24);
+  o.x = clamp(o.x, L.a + 24, L.b - 24);
   o.ty = roomRestY(L, o.x, o.y);
   if (!o.girl) R.cheerT = 1.1;
   saveRoom();
@@ -5081,13 +5099,14 @@ function roomAction() {
   if (o) { roomGrab(o, c.x, c.y, true); R.drag.offx = 0; R.drag.offy = o.girl ? 50 : 22; }
 }
 function updateRoom(dt) {
-  if (R.layoutW && R.layoutW !== viewW) {           // the window changed size: keep things in proportion
-    const k = viewW / R.layoutW; for (const o of R.toys.concat([R.girl])) o.x *= k; R.layoutW = viewW;
+  const span = roomSpan();
+  if (R.span && (R.span[0] !== span[0] || R.span[1] !== span[1])) {   // the screen changed size or turned: keep things in proportion
+    const [a, b] = R.span, k = (span[1] - span[0]) / (b - a); for (const o of R.toys.concat([R.girl])) o.x = span[0] + (o.x - a) * k; R.span = span;
     const L = roomLayout(viewW); for (const o of R.toys.concat([R.girl])) { o.ty = roomRestY(L, o.x, o.ty); }
   }
   const up = keyState.ArrowUp || keyState.KeyW, mv = (input.right ? 1 : 0) - (input.left ? 1 : 0), mvy = (input.down ? 1 : 0) - (up ? 1 : 0);
   if ((mv || mvy) && !R.kb) { R.kb = true; R.cursor = { x: viewW / 2, y: 330 }; }
-  if (mv || mvy) { R.cursor.x = clamp(R.cursor.x + mv * 380 * dt, 8, viewW - 8); R.cursor.y = clamp(R.cursor.y + mvy * 380 * dt, 8, VIEW_H - 8); }
+  if (mv || mvy) { R.cursor.x = clamp(R.cursor.x + mv * 380 * dt, SAFE.l + 8, viewW - SAFE.r - 8); R.cursor.y = clamp(R.cursor.y + mvy * 380 * dt, 8, VIEW_H - SAFE.b - 8); }
   if (R.drag && R.drag.kb) { const o = R.drag.o; o.x = R.cursor.x + R.drag.offx; o.y = R.cursor.y + R.drag.offy; }
   for (const o of R.toys.concat([R.girl])) {
     o.hop = Math.max(0, o.hop - dt);
@@ -5140,7 +5159,7 @@ function drawRoomWindow(c, L, night, t) {
 }
 function drawRoomFurniture(c, L, W, t, night, rug) {
   // wall frames with the five levels
-  const frames = [[70, 108], [148, 92], [226, 112], [W - 236, 92], [W - 120, 104]];
+  const frames = [[L.a + 70, 108], [L.a + 148, 92], [L.a + 226, 112], [L.b - 236, 92], [L.b - 120, 104]];
   frames.forEach(([fx, fy], i) => { c.save(); c.translate(fx, fy); circ(c, 0, 0, 30); fillStroke(c, '#ffffff', '#e7ae73', 5); c.scale(0.5, 0.5); drawMapStop(c, i + 1, t, true); c.restore(); });
   // fairy lights along the top
   c.strokeStyle = '#9a8a9a'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(0, 18); for (let x = 0; x <= W; x += 60) c.quadraticCurveTo(x + 30, 34, x + 60, 18); c.stroke();
@@ -5161,7 +5180,7 @@ function drawRoomFurniture(c, L, W, t, night, rug) {
   c.strokeStyle = 'rgba(160,100,60,0.3)'; c.lineWidth = 1.5; c.beginPath(); for (let y = 404; y < VIEW_H; y += 30) { c.moveTo(0, y); c.lineTo(W, y); } c.stroke();
   c.fillStyle = '#ffffff'; c.fillRect(0, 372, W, 10); c.fillStyle = '#e8d0dc'; c.fillRect(0, 380, W, 3);
   // the rug
-  c.save(); c.translate(W * 0.5, 486); c.scale(1, 0.32);
+  c.save(); c.translate((L.a + L.b) / 2, 486); c.scale(1, 0.32);
   const rugCols = [['#ffc4dc', '#ff9fc6', '#ffffff'], ['#ffd6a8', '#ffb3cf', '#bfe6ff'], ['#9fb8f0', '#7a92e0', '#fff1a0'], ['#c9f0dc', '#ffffff', '#86dcb4']][rug];
   circ(c, 0, 0, 200); c.fillStyle = rugCols[0]; c.fill(); c.lineWidth = 10; c.strokeStyle = rugCols[1]; c.stroke();
   if (rug === 0) { c.fillStyle = rugCols[2]; for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; heartPath(c, Math.cos(a) * 140, Math.sin(a) * 140, 16); c.fill(); } }
@@ -5191,11 +5210,11 @@ function drawRoomFurniture(c, L, W, t, night, rug) {
   rr(c, bx.x0 - 4, bx.top - 6, bx.x1 - bx.x0 + 8, 12, 5); fillStroke(c, '#c9ecff', '#3a8fc4', 2);
   c.fillStyle = '#ff8fb8'; starPath(c, (bx.x0 + bx.x1) / 2, (bx.top + bx.front) / 2 + 4, 12, 5.5, 0); c.fill();
   // lamp and plant
-  const lx = W - 24;
+  const lx = L.b - 24;
   rr(c, lx - 2, 300, 4, 108, 2); fillStroke(c, '#c49a7a', '#8a6a4a', 1);
   if (night) { const gl = c.createRadialGradient(lx, 300, 4, lx, 300, 110); gl.addColorStop(0, 'rgba(255,230,160,0.55)'); gl.addColorStop(1, 'rgba(255,230,160,0)'); c.fillStyle = gl; c.fillRect(lx - 110, 190, 220, 220); }
   c.beginPath(); c.moveTo(lx - 20, 304); c.lineTo(lx + 20, 304); c.lineTo(lx + 12, 276); c.lineTo(lx - 12, 276); c.closePath(); fillStroke(c, night ? '#fff1a0' : '#ffd6e6', '#c49a7a', 1.6);
-  DECOR.plant(c, 318, 436, t, 0.9);
+  DECOR.plant(c, L.a + 318, 436, t, 0.9);
 }
 // the little house on the map
 function drawRoomIcon(c, open, t) {
@@ -5239,36 +5258,47 @@ function drawRoom(c) {
   // the little hand for keyboard and gamepad
   if (R.kb) { const pz = 1 + Math.sin(t * 6) * 0.08; c.save(); c.translate(R.cursor.x, R.cursor.y); c.scale(pz, pz); heartPath(c, 0, 0, 12); fillStroke(c, R.drag ? '#ff5f95' : '#ffffff', '#c4527e', 2.4); c.restore(); }
   // buttons
-  const bw = Math.min(124, (W - 150) / 4 - 8), by = 10;
+  const bw = Math.min(124, (L.b - L.a - 150) / 4 - 8), by = 10;
   const list = [
-    { x: 12, y: by, w: 96, h: 42, label: 'Back', act: leaveRoom, size: 18 },
-    { x: W - 4 * (bw + 8) - 4, y: by, w: bw, h: 42, label: 'Wallpaper', act: () => roomSet('wall', ((save.room && save.room.wall) || 0) + 1), size: 16 },
-    { x: W - 3 * (bw + 8) - 4, y: by, w: bw, h: 42, label: 'Rug', act: () => roomSet('rug', ((save.room && save.room.rug) || 0) + 1), size: 16 },
-    { x: W - 2 * (bw + 8) - 4, y: by, w: bw, h: 42, label: night ? 'Day' : 'Night', act: () => roomSet('night', !night), size: 16 },
-    { x: W - (bw + 8) - 4, y: by, w: bw, h: 42, label: 'Tidy up', act: roomTidy, size: 16 }
+    { x: L.a + 12, y: by, w: 96, h: 42, label: 'Back', act: leaveRoom, size: 18 },
+    { x: L.b - 4 * (bw + 8) - 4, y: by, w: bw, h: 42, label: 'Wallpaper', act: () => roomSet('wall', ((save.room && save.room.wall) || 0) + 1), size: 16 },
+    { x: L.b - 3 * (bw + 8) - 4, y: by, w: bw, h: 42, label: 'Rug', act: () => roomSet('rug', ((save.room && save.room.rug) || 0) + 1), size: 16 },
+    { x: L.b - 2 * (bw + 8) - 4, y: by, w: bw, h: 42, label: night ? 'Day' : 'Night', act: () => roomSet('night', !night), size: 16 },
+    { x: L.b - (bw + 8) - 4, y: by, w: bw, h: 42, label: 'Tidy up', act: roomTidy, size: 16 }
   ];
   G.sel = R.kb ? list.findIndex(b => R.cursor.x >= b.x && R.cursor.x <= b.x + b.w && R.cursor.y >= b.y && R.cursor.y <= b.y + b.h) : -1;
   G.buttons = list; list.forEach((b, i) => button(c, b, i));
   if (R.kb) {
     const hint = R.drag ? 'Arrows: carry it  ·  Space: put it down' : hover ? 'Space: pick up ' + (hover.girl ? 'the girl' : PLUSHIES[hover.id].name) : 'Arrows: move the heart  ·  Space on a plushie: pick it up';
     c.font = '700 15px ' + FONT; const hw = c.measureText(hint).width / 2 + 18;
-    rr(c, W / 2 - hw, VIEW_H - 62, hw * 2, 30, 15); c.fillStyle = 'rgba(255,255,255,0.9)'; c.fill();
-    text(c, hint, W / 2, VIEW_H - 47, 15, '#c4327a', { ol: false, w: 700 });
+    rr(c, W / 2 - hw, VIEW_H - 62 - SAFE.b, hw * 2, 30, 15); c.fillStyle = 'rgba(255,255,255,0.9)'; c.fill();
+    text(c, hint, W / 2, VIEW_H - 47 - SAFE.b, 15, '#c4327a', { ol: false, w: 700 });
   }
-  text(c, R.preview ? 'Plushie room (a peek: it opens for real with all 20 plushies)' : 'My plushie room', W / 2, VIEW_H - 16, 15, '#7a2a4a', { ol: 'rgba(255,255,255,0.85)', olw: 5, w: 600 });
+  text(c, R.preview ? 'Plushie room (a peek: it opens for real with all 20 plushies)' : 'My plushie room', W / 2, VIEW_H - 16 - SAFE.b, 15, '#7a2a4a', { ol: 'rgba(255,255,255,0.85)', olw: 5, w: 600 });
 }
 /* ================= BOOT: sizing, events, loop ================= */
+// the notch and home-bar margins of the screen (CSS px), read from a hidden probe that the CSS pads with them
+function readSafe() {
+  const cs = getComputedStyle(document.getElementById('sa')), v = k => parseFloat(cs[k]) || 0;
+  return { t: v('paddingTop'), r: v('paddingRight'), b: v('paddingBottom'), l: v('paddingLeft') };
+}
+let rotOn = false;   // a phone or tablet held upright: the game is drawn a quarter turn round, so it stays landscape
 function resize() {
-  const touch = document.body.classList.contains('touch');
-  const portrait = innerHeight > innerWidth * 1.05;
-  document.body.classList.toggle('portrait', touch && portrait);
-  let aw = Math.max(200, innerWidth - 40), ah = Math.max(160, innerHeight - 52);
-  if (touch) {   // phones and tablets: the whole screen inside the notch-safe area, no frame (in portrait the buttons go below)
-    const cs = getComputedStyle(document.getElementById('wrap')), pad = k => parseFloat(cs[k]) || 0;
-    aw = Math.max(200, innerWidth - pad('paddingLeft') - pad('paddingRight'));
-    ah = Math.max(160, innerHeight - pad('paddingTop') - pad('paddingBottom') - (portrait ? 200 : 0));
+  const touch = document.body.classList.contains('touch'), W = innerWidth, H = innerHeight;
+  // phones and tablets always play landscape, like a game app: held upright, the picture turns (turn the phone to play)
+  const rot = touch && H > W * 1.05;
+  if (rot !== rotOn) { rotOn = rot; tilt.raw = null; tilt.zero = null; }
+  document.body.classList.toggle('rot', rot);
+  const ws = document.getElementById('wrap').style;
+  if (rot) { ws.width = H + 'px'; ws.height = W + 'px'; ws.transform = 'translate(' + W + 'px,0) rotate(90deg)'; }
+  else { ws.width = ''; ws.height = ''; ws.transform = ''; }
+  let aw = Math.max(200, W - 40), ah = Math.max(160, H - 52), ins = { t: 0, r: 0, b: 0, l: 0 };
+  if (touch) {   // edge to edge: the notch and the home bar only push the HUD and the buttons in
+    const s = readSafe();
+    ins = rot ? { t: s.r, r: s.b, b: s.l, l: s.t } : s;
+    aw = rot ? H : W; ah = rot ? W : H;
   }
-  viewW = clamp(Math.round(VIEW_H * aw / ah), 680, 1280);
+  viewW = clamp(Math.round(VIEW_H * aw / ah), 680, touch ? 1500 : 1280);
   const cssH = Math.min(ah, aw * VIEW_H / viewW), cssW = cssH * viewW / VIEW_H;
   cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -5277,9 +5307,17 @@ function resize() {
   const ts = Math.round(scale * 50) / 50;
   if (ts !== tileScale) { tileScale = ts; tileCache.clear(); }
   plushCache.clear();
+  // the margins that fall on the picture: logical px for the HUD and menus, CSS px for the touch buttons
+  const ox = (aw - cssW) / 2, oy = (ah - cssH) / 2, k = VIEW_H / cssH;
+  const m = { l: Math.max(0, ins.l - ox), r: Math.max(0, ins.r - ox), t: Math.max(0, ins.t - oy), b: Math.max(0, ins.b - oy) };
+  SAFE.l = m.l * k; SAFE.r = m.r * k; SAFE.t = m.t * k; SAFE.b = m.b * k;
+  const tp = document.getElementById('touch').style;
+  tp.setProperty('--sl', m.l + 'px'); tp.setProperty('--sr', m.r + 'px'); tp.setProperty('--sb', m.b + 'px');
 }
 function toLogical(e) {
   const r = cv.getBoundingClientRect();
+  // turned a quarter: the picture's x runs down the screen and its y runs right to left
+  if (rotOn) return { x: (e.clientY - r.top) / r.height * viewW, y: (r.right - e.clientX) / r.width * VIEW_H };
   return { x: (e.clientX - r.left) / r.width * viewW, y: (e.clientY - r.top) / r.height * VIEW_H };
 }
 function isMenu() { return G.state === 'title' || G.state === 'paused' || G.state === 'shelf' || G.state === 'map' || G.state === 'ending' || (G.state === 'clear' && G.clearT >= 1.7); }
@@ -5295,7 +5333,7 @@ cv.addEventListener('pointerdown', e => {
   if (save.tilt && G.state === 'play') { tapIds.add(e.pointerId); if (!touchState.jump) input.jumpPressed = true; touchState.jump = true; e.preventDefault(); }
 });
 const tapIds = new Set();   // fingers on the screen in tilt mode: jump while any is down (longer = higher)
-// in tilt mode a tap outside the game picture jumps too (the empty space under it in portrait), but not on the drop button
+// in tilt mode a tap outside the game picture jumps too (bars beside it on an odd screen), but not on the down button
 document.getElementById('wrap').addEventListener('pointerdown', e => {
   if (!save.tilt || G.state !== 'play' || e.target === cv || (e.target.closest && e.target.closest('.tb'))) return;
   audio.init(); tapIds.add(e.pointerId); if (!touchState.jump) input.jumpPressed = true; touchState.jump = true; e.preventDefault();
@@ -5327,6 +5365,9 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => { keyState[e.code] = false; });
+// sound on iPhone and iPad: it can only start when a finger lifts, on a click or on a key (not when a finger touches down)
+for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => audio.unlock(), true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) audio.init(); });
 addEventListener('blur', () => { for (const k in keyState) keyState[k] = false; pauseGame(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 addEventListener('resize', resize);
@@ -5346,9 +5387,11 @@ const touchUI = () => document.body.classList.contains('touch');
 const canAskTilt = () => typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
 function tiltOf(e) {
   // left-right tilt of the screen as the player sees it, whichever way the phone is turned
-  const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (+window.orientation || 0);
+  let a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (+window.orientation || 0);
+  if (rotOn) a += 90;   // the picture turned a quarter on an upright screen: the phone is held as when the screen turns itself
+  a = ((a % 360) + 360) % 360;
   if (a === 90) return e.beta;
-  if (a === 270 || a === -90) return -e.beta;
+  if (a === 270) return -e.beta;
   if (a === 180) return -e.gamma;
   return e.gamma;
 }
@@ -5361,6 +5404,7 @@ addEventListener('deviceorientation', e => {
 });
 const recenter = () => setTimeout(() => { tilt.raw = null; tilt.zero = null; }, 250);   // turned around: the next reading is "level"
 addEventListener('orientationchange', recenter);
+addEventListener('orientationchange', () => setTimeout(resize, 300));   // some phones report the new size late
 if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', recenter);
 function toast(msg, t) { G.toast = msg; G.toastT = t || 2.6; }
 function setTilt(on, msg) {
@@ -5382,6 +5426,19 @@ function toggleTilt() {
 }
 cv.addEventListener('click', () => { if (tilt.ask) askTilt(); });
 
+// phones and tablets: the buttons show only while playing, and the down button only where it does something (on a board)
+const tdEl = document.getElementById('td');
+let uiPlaying = null, uiDrop = null, dropSeen = -1e9;
+function syncTouchUI(now) {
+  const playing = (G.state === 'play' && !G.overlay) || G.state === 'intro', P = G.P;   // hidden while a plushie is shown
+  if (playing !== uiPlaying) { uiPlaying = playing; document.body.classList.toggle('playing', playing); }
+  if (G.state === 'play' && P && G.w && P.onGround) {
+    const tx = Math.floor((P.x + P.w / 2) / T), ty = Math.floor((P.y + P.h + 1) / T);
+    if (onewayAt(G.w, tx, ty) && !solidAt(G.w, tx, ty)) dropSeen = now;
+  }
+  const drop = playing && (now - dropSeen < 400 || touchState.down);   // stays a moment, so it does not flicker between boards
+  if (drop !== uiDrop) { uiDrop = drop; tdEl.classList.toggle('show', drop); }
+}
 let lastT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -5390,7 +5447,7 @@ function frame(now) {
   if (save.tilt && tilt.listen && !tilt.ok && now - tilt.listen > 2500) setTilt(false, 'No tilt sensor found here');
   if (isMenu() && input.padPressed && G.buttons.length) activate(G.buttons[G.sel]); // gamepad A on menus
   else if (G.state === 'room' && input.padPressed) roomAction();
-  try { update(dt); render(); }
+  try { update(dt); render(); syncTouchUI(now); }
   catch (err) { console.error(err); }
   clearPresses();
 }
@@ -5402,7 +5459,7 @@ function start(data) {
   if (document.fonts && document.fonts.load) document.fonts.load('700 40px Fredoka').catch(() => { });
   requestAnimationFrame(frame);
 }
-window.__pq = { G, playerLook, tilt, tiltAxis, toggleTilt, setTilt, input, touchState, PHYS, stepPlay, startLevel, makeWorld, LEVELS, save, render, update, drawHero, drawMussel, ITEM_DRAW, drawPlushie, collect, T, HEROES, PLUSHIES, LEVEL_PLAN, THEMES, drawShroom, openMap, levelUnlocked, SONGS, drawLeafRaft, drawSpore, drawBouncyShroom, drawSpring, DECOR, audio, drawMucus, drawBubbleRaft, drawPuff, drawTapDrip, drawGoo, checkShower, drawPigeon, drawMarshmallow, drawMeltCloud, checkPinwheel, drawCakeShop, drawWind, drawCloudSea, drawCuttle, drawKnightHelmet, drawJelly, checkPearlLamp, drawRoyalShop, drawGate, drawInkCloud, openRoom, R, roomLayout, roomRestY, hasAllPlushies, roomAction, roomDown, roomMove, roomUp, keyState };
+window.__pq = { G, playerLook, tilt, tiltAxis, tiltOf, toggleTilt, setTilt, input, touchState, SAFE, readSafe, resize, toLogical, isRot: () => rotOn, PHYS, stepPlay, startLevel, makeWorld, LEVELS, save, render, update, drawHero, drawMussel, ITEM_DRAW, drawPlushie, collect, T, HEROES, PLUSHIES, LEVEL_PLAN, THEMES, drawShroom, openMap, levelUnlocked, SONGS, drawLeafRaft, drawSpore, drawBouncyShroom, drawSpring, DECOR, audio, drawMucus, drawBubbleRaft, drawPuff, drawTapDrip, drawGoo, checkShower, drawPigeon, drawMarshmallow, drawMeltCloud, checkPinwheel, drawCakeShop, drawWind, drawCloudSea, drawCuttle, drawKnightHelmet, drawJelly, checkPearlLamp, drawRoyalShop, drawGate, drawInkCloud, openRoom, R, roomLayout, roomRestY, hasAllPlushies, roomAction, roomDown, roomMove, roomUp, keyState };
 // home-screen app: on its own https page (GitHub Pages) a service worker keeps a copy, so it also plays offline
 try {
   if ('serviceWorker' in navigator && window.isSecureContext && window.top === window && /^https?:$/.test(location.protocol))

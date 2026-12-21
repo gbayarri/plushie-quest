@@ -83,10 +83,13 @@ function pollInput() {
 function clearPresses() { input.jumpPressed = false; input.pausePressed = false; input.anyPressed = false; input.padPressed = false; }
 
 /* ---------- audio (Web Audio synth, starts on first gesture) ---------- */
+// iPhone and iPad: web sound obeys the silent switch unless the page plays like music does, and it can only start
+// when a finger lifts (a finger touching down does not count), so unlock() also runs on every lift, click and key
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older Safari: no such setting */ }
 const audio = {
   ctx: null, master: null, mus: null, sfx: null, playing: false, nextT: 0, step: 0, timer: null, noiseBuf: null,
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume().catch(() => {}); return; }
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
       this.ctx = new AC();
@@ -98,6 +101,11 @@ const audio = {
       this.noiseBuf = buf;
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     } catch (e) { this.ctx = null; }
+  },
+  unlock() {   // a finger lift, a click or a key: starts the sound, or wakes it after a call or a trip to the home screen
+    this.init();
+    if (!this.ctx || this.ctx.state === 'running') return;
+    try { const s = this.ctx.createBufferSource(); s.buffer = this.ctx.createBuffer(1, 1, 22050); s.connect(this.ctx.destination); s.start(0); } catch (e) { /* nothing to wake */ }
   },
   tone(f0, f1, dur, type, vol, when, dest) {
     if (!this.ctx) return;

@@ -4,16 +4,19 @@
 const ROOM_WALLS = 5, ROOM_RUGS = 4;
 const allPlushieIds = () => LEVEL_PLAN.reduce((a, l) => a.concat(l.plush), []);
 const hasAllPlushies = () => allPlushieIds().every(id => save.plushies.includes(id));
-const R = { toys: [], girl: null, drag: null, cursor: { x: 340, y: 300 }, kb: false, cheerT: 0, bubble: null, layoutW: 0 };
+const R = { toys: [], girl: null, drag: null, cursor: { x: 340, y: 300 }, kb: false, cheerT: 0, bubble: null, span: null };
+const roomSpan = () => [SAFE.l, viewW - SAFE.r];   // the part of the room clear of a phone's notch: furniture and buttons stay inside
 
 function roomLayout(W) {
+  const a = SAFE.l, b = W - SAFE.r, wx = a + Math.round((b - a) * 0.31);
   const L = {
+    a, b,
     floorTop: 408, floorBot: 546,
-    bed: { x0: 30, x1: 296, top: 336, front: 432 },
-    shelf1: { x0: W - 306, x1: W - 48, y: 196 }, shelf2: { x0: W - 306, x1: W - 48, y: 292 },
-    win: { x0: Math.round(W * 0.31), x1: Math.round(W * 0.31) + 150, y0: 70, y1: 250 },
-    bag: { x: W - 236, top: 452, front: 508, w: 112 },
-    box: { x0: W - 142, x1: W - 40, top: 460, front: 522 }
+    bed: { x0: a + 30, x1: a + 296, top: 336, front: 432 },
+    shelf1: { x0: b - 306, x1: b - 48, y: 196 }, shelf2: { x0: b - 306, x1: b - 48, y: 292 },
+    win: { x0: wx, x1: wx + 150, y0: 70, y1: 250 },
+    bag: { x: b - 236, top: 452, front: 508, w: 112 },
+    box: { x0: b - 142, x1: b - 40, top: 460, front: 522 }
   };
   L.surfaces = [
     { x0: L.bed.x0 + 12, x1: L.bed.x1 - 12, y: L.bed.top, front: L.bed.front },
@@ -40,24 +43,24 @@ function roomTidyPositions(W) {
     if (i < 5) pos[id] = [L.shelf1.x0 + 28 + k * ((L.shelf1.x1 - L.shelf1.x0 - 56) / 4), L.shelf1.y];
     else if (i < 10) pos[id] = [L.shelf2.x0 + 28 + k * ((L.shelf2.x1 - L.shelf2.x0 - 56) / 4), L.shelf2.y];
     else if (i < 15) pos[id] = [L.bed.x0 + 40 + k * ((L.bed.x1 - L.bed.x0 - 80) / 4), L.bed.top];
-    else pos[id] = [W * 0.1 + k * (W * 0.62 / 4), 530 - (k % 2) * 14];
+    else pos[id] = [L.a + (L.b - L.a) * 0.1 + k * ((L.b - L.a) * 0.62 / 4), 530 - (k % 2) * 14];
   });
   return pos;
 }
 function openRoom(preview) {
   G.state = 'room'; G.sel = -1; R.preview = !!preview; R.drag = null; R.bubble = null; R.cheerT = 0;
-  const W = viewW, sr = save.room || {}, tidy = roomTidyPositions(W), sp = sr.toys || {};
-  R.layoutW = W;
-  R.toys = allPlushieIds().map(id => { const p = sp[id] ? [sp[id][0] * W, sp[id][1]] : tidy[id]; return { id, x: p[0], y: p[1], ty: p[1], vy: 0, hop: 0 }; });
-  const gp = sr.girl ? [sr.girl[0] * W, sr.girl[1]] : [W * 0.56, 486];
+  const sr = save.room || {}, tidy = roomTidyPositions(viewW), sp = sr.toys || {}, [a, b] = roomSpan(), fx = f => a + f * (b - a);
+  R.span = [a, b];
+  R.toys = allPlushieIds().map(id => { const p = sp[id] ? [fx(sp[id][0]), sp[id][1]] : tidy[id]; return { id, x: p[0], y: p[1], ty: p[1], vy: 0, hop: 0 }; });
+  const gp = sr.girl ? [fx(sr.girl[0]), sr.girl[1]] : [fx(0.56), 486];
   R.girl = { girl: true, x: gp[0], y: gp[1], ty: gp[1], vy: 0, hop: 0 };
-  R.cursor = { x: W / 2, y: 360 };
+  R.cursor = { x: (a + b) / 2, y: 360 };
   audio.stopMusic(); audio.song = SONGS.forest; audio.startMusic();
 }
 function saveRoom() {
-  const W = viewW, toys = {};
-  for (const o of R.toys) toys[o.id] = [+(o.x / W).toFixed(5), Math.round(o.ty)];
-  save.room = Object.assign({}, save.room, { toys, girl: [+(R.girl.x / W).toFixed(5), Math.round(R.girl.ty)] });
+  const [a, b] = roomSpan(), f = x => +((x - a) / (b - a)).toFixed(5), toys = {};   // a fraction of the way across the room
+  for (const o of R.toys) toys[o.id] = [f(o.x), Math.round(o.ty)];
+  save.room = Object.assign({}, save.room, { toys, girl: [f(R.girl.x), Math.round(R.girl.ty)] });
   writeSave();
 }
 function roomSet(key, v) { save.room = Object.assign({}, save.room, { [key]: v }); writeSave(); }
@@ -65,7 +68,7 @@ function leaveRoom() { saveRoom(); audio.stopMusic(); openMap(); }
 function roomTidy() {
   const tidy = roomTidyPositions(viewW);
   for (const o of R.toys) { o.x = tidy[o.id][0]; o.ty = tidy[o.id][1]; o.y = o.ty - 120 - Math.random() * 80; o.vy = 0; }
-  R.girl.x = viewW * 0.56; R.girl.ty = 486; R.girl.y = 486;
+  const [a, b] = roomSpan(); R.girl.x = a + (b - a) * 0.56; R.girl.ty = 486; R.girl.y = 486;
   audio.play('check'); saveRoom();
 }
 // the things she can grab, topmost first
@@ -89,7 +92,7 @@ function roomDrop() {
     return;
   }
   const L = roomLayout(viewW);
-  o.x = clamp(o.x, 24, viewW - 24);
+  o.x = clamp(o.x, L.a + 24, L.b - 24);
   o.ty = roomRestY(L, o.x, o.y);
   if (!o.girl) R.cheerT = 1.1;
   saveRoom();
@@ -111,13 +114,14 @@ function roomAction() {
   if (o) { roomGrab(o, c.x, c.y, true); R.drag.offx = 0; R.drag.offy = o.girl ? 50 : 22; }
 }
 function updateRoom(dt) {
-  if (R.layoutW && R.layoutW !== viewW) {           // the window changed size: keep things in proportion
-    const k = viewW / R.layoutW; for (const o of R.toys.concat([R.girl])) o.x *= k; R.layoutW = viewW;
+  const span = roomSpan();
+  if (R.span && (R.span[0] !== span[0] || R.span[1] !== span[1])) {   // the screen changed size or turned: keep things in proportion
+    const [a, b] = R.span, k = (span[1] - span[0]) / (b - a); for (const o of R.toys.concat([R.girl])) o.x = span[0] + (o.x - a) * k; R.span = span;
     const L = roomLayout(viewW); for (const o of R.toys.concat([R.girl])) { o.ty = roomRestY(L, o.x, o.ty); }
   }
   const up = keyState.ArrowUp || keyState.KeyW, mv = (input.right ? 1 : 0) - (input.left ? 1 : 0), mvy = (input.down ? 1 : 0) - (up ? 1 : 0);
   if ((mv || mvy) && !R.kb) { R.kb = true; R.cursor = { x: viewW / 2, y: 330 }; }
-  if (mv || mvy) { R.cursor.x = clamp(R.cursor.x + mv * 380 * dt, 8, viewW - 8); R.cursor.y = clamp(R.cursor.y + mvy * 380 * dt, 8, VIEW_H - 8); }
+  if (mv || mvy) { R.cursor.x = clamp(R.cursor.x + mv * 380 * dt, SAFE.l + 8, viewW - SAFE.r - 8); R.cursor.y = clamp(R.cursor.y + mvy * 380 * dt, 8, VIEW_H - SAFE.b - 8); }
   if (R.drag && R.drag.kb) { const o = R.drag.o; o.x = R.cursor.x + R.drag.offx; o.y = R.cursor.y + R.drag.offy; }
   for (const o of R.toys.concat([R.girl])) {
     o.hop = Math.max(0, o.hop - dt);
@@ -170,7 +174,7 @@ function drawRoomWindow(c, L, night, t) {
 }
 function drawRoomFurniture(c, L, W, t, night, rug) {
   // wall frames with the five levels
-  const frames = [[70, 108], [148, 92], [226, 112], [W - 236, 92], [W - 120, 104]];
+  const frames = [[L.a + 70, 108], [L.a + 148, 92], [L.a + 226, 112], [L.b - 236, 92], [L.b - 120, 104]];
   frames.forEach(([fx, fy], i) => { c.save(); c.translate(fx, fy); circ(c, 0, 0, 30); fillStroke(c, '#ffffff', '#e7ae73', 5); c.scale(0.5, 0.5); drawMapStop(c, i + 1, t, true); c.restore(); });
   // fairy lights along the top
   c.strokeStyle = '#9a8a9a'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(0, 18); for (let x = 0; x <= W; x += 60) c.quadraticCurveTo(x + 30, 34, x + 60, 18); c.stroke();
@@ -191,7 +195,7 @@ function drawRoomFurniture(c, L, W, t, night, rug) {
   c.strokeStyle = 'rgba(160,100,60,0.3)'; c.lineWidth = 1.5; c.beginPath(); for (let y = 404; y < VIEW_H; y += 30) { c.moveTo(0, y); c.lineTo(W, y); } c.stroke();
   c.fillStyle = '#ffffff'; c.fillRect(0, 372, W, 10); c.fillStyle = '#e8d0dc'; c.fillRect(0, 380, W, 3);
   // the rug
-  c.save(); c.translate(W * 0.5, 486); c.scale(1, 0.32);
+  c.save(); c.translate((L.a + L.b) / 2, 486); c.scale(1, 0.32);
   const rugCols = [['#ffc4dc', '#ff9fc6', '#ffffff'], ['#ffd6a8', '#ffb3cf', '#bfe6ff'], ['#9fb8f0', '#7a92e0', '#fff1a0'], ['#c9f0dc', '#ffffff', '#86dcb4']][rug];
   circ(c, 0, 0, 200); c.fillStyle = rugCols[0]; c.fill(); c.lineWidth = 10; c.strokeStyle = rugCols[1]; c.stroke();
   if (rug === 0) { c.fillStyle = rugCols[2]; for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; heartPath(c, Math.cos(a) * 140, Math.sin(a) * 140, 16); c.fill(); } }
@@ -221,11 +225,11 @@ function drawRoomFurniture(c, L, W, t, night, rug) {
   rr(c, bx.x0 - 4, bx.top - 6, bx.x1 - bx.x0 + 8, 12, 5); fillStroke(c, '#c9ecff', '#3a8fc4', 2);
   c.fillStyle = '#ff8fb8'; starPath(c, (bx.x0 + bx.x1) / 2, (bx.top + bx.front) / 2 + 4, 12, 5.5, 0); c.fill();
   // lamp and plant
-  const lx = W - 24;
+  const lx = L.b - 24;
   rr(c, lx - 2, 300, 4, 108, 2); fillStroke(c, '#c49a7a', '#8a6a4a', 1);
   if (night) { const gl = c.createRadialGradient(lx, 300, 4, lx, 300, 110); gl.addColorStop(0, 'rgba(255,230,160,0.55)'); gl.addColorStop(1, 'rgba(255,230,160,0)'); c.fillStyle = gl; c.fillRect(lx - 110, 190, 220, 220); }
   c.beginPath(); c.moveTo(lx - 20, 304); c.lineTo(lx + 20, 304); c.lineTo(lx + 12, 276); c.lineTo(lx - 12, 276); c.closePath(); fillStroke(c, night ? '#fff1a0' : '#ffd6e6', '#c49a7a', 1.6);
-  DECOR.plant(c, 318, 436, t, 0.9);
+  DECOR.plant(c, L.a + 318, 436, t, 0.9);
 }
 // the little house on the map
 function drawRoomIcon(c, open, t) {
@@ -269,21 +273,21 @@ function drawRoom(c) {
   // the little hand for keyboard and gamepad
   if (R.kb) { const pz = 1 + Math.sin(t * 6) * 0.08; c.save(); c.translate(R.cursor.x, R.cursor.y); c.scale(pz, pz); heartPath(c, 0, 0, 12); fillStroke(c, R.drag ? '#ff5f95' : '#ffffff', '#c4527e', 2.4); c.restore(); }
   // buttons
-  const bw = Math.min(124, (W - 150) / 4 - 8), by = 10;
+  const bw = Math.min(124, (L.b - L.a - 150) / 4 - 8), by = 10;
   const list = [
-    { x: 12, y: by, w: 96, h: 42, label: 'Back', act: leaveRoom, size: 18 },
-    { x: W - 4 * (bw + 8) - 4, y: by, w: bw, h: 42, label: 'Wallpaper', act: () => roomSet('wall', ((save.room && save.room.wall) || 0) + 1), size: 16 },
-    { x: W - 3 * (bw + 8) - 4, y: by, w: bw, h: 42, label: 'Rug', act: () => roomSet('rug', ((save.room && save.room.rug) || 0) + 1), size: 16 },
-    { x: W - 2 * (bw + 8) - 4, y: by, w: bw, h: 42, label: night ? 'Day' : 'Night', act: () => roomSet('night', !night), size: 16 },
-    { x: W - (bw + 8) - 4, y: by, w: bw, h: 42, label: 'Tidy up', act: roomTidy, size: 16 }
+    { x: L.a + 12, y: by, w: 96, h: 42, label: 'Back', act: leaveRoom, size: 18 },
+    { x: L.b - 4 * (bw + 8) - 4, y: by, w: bw, h: 42, label: 'Wallpaper', act: () => roomSet('wall', ((save.room && save.room.wall) || 0) + 1), size: 16 },
+    { x: L.b - 3 * (bw + 8) - 4, y: by, w: bw, h: 42, label: 'Rug', act: () => roomSet('rug', ((save.room && save.room.rug) || 0) + 1), size: 16 },
+    { x: L.b - 2 * (bw + 8) - 4, y: by, w: bw, h: 42, label: night ? 'Day' : 'Night', act: () => roomSet('night', !night), size: 16 },
+    { x: L.b - (bw + 8) - 4, y: by, w: bw, h: 42, label: 'Tidy up', act: roomTidy, size: 16 }
   ];
   G.sel = R.kb ? list.findIndex(b => R.cursor.x >= b.x && R.cursor.x <= b.x + b.w && R.cursor.y >= b.y && R.cursor.y <= b.y + b.h) : -1;
   G.buttons = list; list.forEach((b, i) => button(c, b, i));
   if (R.kb) {
     const hint = R.drag ? 'Arrows: carry it  ·  Space: put it down' : hover ? 'Space: pick up ' + (hover.girl ? 'the girl' : PLUSHIES[hover.id].name) : 'Arrows: move the heart  ·  Space on a plushie: pick it up';
     c.font = '700 15px ' + FONT; const hw = c.measureText(hint).width / 2 + 18;
-    rr(c, W / 2 - hw, VIEW_H - 62, hw * 2, 30, 15); c.fillStyle = 'rgba(255,255,255,0.9)'; c.fill();
-    text(c, hint, W / 2, VIEW_H - 47, 15, '#c4327a', { ol: false, w: 700 });
+    rr(c, W / 2 - hw, VIEW_H - 62 - SAFE.b, hw * 2, 30, 15); c.fillStyle = 'rgba(255,255,255,0.9)'; c.fill();
+    text(c, hint, W / 2, VIEW_H - 47 - SAFE.b, 15, '#c4327a', { ol: false, w: 700 });
   }
-  text(c, R.preview ? 'Plushie room (a peek: it opens for real with all 20 plushies)' : 'My plushie room', W / 2, VIEW_H - 16, 15, '#7a2a4a', { ol: 'rgba(255,255,255,0.85)', olw: 5, w: 600 });
+  text(c, R.preview ? 'Plushie room (a peek: it opens for real with all 20 plushies)' : 'My plushie room', W / 2, VIEW_H - 16 - SAFE.b, 15, '#7a2a4a', { ol: 'rgba(255,255,255,0.85)', olw: 5, w: 600 });
 }
