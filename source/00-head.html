@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ff8fb3">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Plushie Quest">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Plushie Quest</title>
+<meta name="claude:search" content="Plushie Quest is a kawaii side-scrolling platform game drawn in pastel colours. A happy girl in a red polka-dot shower cap, red hoodie and jeans runs and jumps through five levels (a sunny beach, a mushroom forest, a bubble bath palace, candy clouds and a mussel castle at night), catching cute things and winning twenty stuffed plushies as she goes. Grumpy mussels, bad mushrooms, mucus blobs and pigeons are the enemies, and a lonely cuttlefish waits in the castle's throne room. She rides falling leaves and bubbles, slides on wet floors and glides on the wind. Works with keyboard, gamepad or touch buttons.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#ffd9e6;--bg2:#ffeef4;--ink:#5a2a3a;--frame:#ff8fb3;--frame2:#ff6f9f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(circle at 20% 15%,#fff3f8 0,transparent 40%),radial-gradient(circle at 85% 90%,#ffe0ef 0,transparent 45%),var(--bg);
+  color:var(--ink);font:16px/1.4 Fredoka,"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+#frame{position:relative;border-radius:26px;padding:8px;background:linear-gradient(#ffa9c6,#ff7fab);
+  box-shadow:0 10px 0 #e7648f,0 18px 40px rgba(180,60,110,.35)}
+#frame::before{content:"";position:absolute;inset:3px;border-radius:23px;border:2px dashed rgba(255,255,255,.75);pointer-events:none}
+canvas{display:block;border-radius:19px;background:#bfe9ff;outline:none}
+#touch{position:absolute;inset:0;pointer-events:none;display:none}
+body.touch #touch{display:block}
+.tb{position:absolute;bottom:14px;width:76px;height:76px;border-radius:50%;pointer-events:auto;border:3px solid rgba(255,255,255,.9);
+  background:rgba(255,120,170,.45);box-shadow:0 4px 0 rgba(200,60,110,.45);display:flex;align-items:center;justify-content:center;touch-action:none}
+.tb.on{background:rgba(255,90,150,.75);transform:translateY(3px);box-shadow:0 1px 0 rgba(200,60,110,.45)}
+.tb svg{width:38px;height:38px;fill:#fff}
+#tl{left:14px}#tr{left:104px}#tj{right:14px;width:92px;height:92px}#td{right:118px;width:64px;height:64px;bottom:20px}
+/* phones and tablets: the game fills the screen inside the notch-safe area, without the frame */
+body.touch #wrap{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+body.touch #frame{padding:0;background:none;box-shadow:none;border-radius:0}
+body.touch #frame::before{display:none}
+body.touch canvas{border-radius:0}
+/* tilt to run: no arrow or jump buttons (a tap anywhere jumps); the small drop button stays */
+body.tilt #tl,body.tilt #tr,body.tilt #tj{display:none}
+#rotate{display:none}
+body.portrait #rotate{display:block;position:absolute;left:0;right:0;top:calc(100% + 146px);text-align:center;font-weight:600;font-size:17px;color:#c4326a}
+body.portrait #wrap{align-items:flex-start;padding-top:max(16px,env(safe-area-inset-top))}
+body.portrait #touch{inset:auto 0 auto 0;top:calc(100% + 12px);height:120px}
+@media (prefers-reduced-motion:reduce){.tb{transition:none}}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="frame">
+    <canvas id="game" tabindex="0" aria-label="Plushie Quest game. Arrow keys or A and D to move, Space or Up to jump, P to pause, M for music."></canvas>
+    <div id="touch" aria-hidden="true">
+      <div class="tb" id="tl"><svg viewBox="0 0 24 24"><path d="M15.5 4.5 7 12l8.5 7.5z"/></svg></div>
+      <div class="tb" id="tr"><svg viewBox="0 0 24 24"><path d="M8.5 4.5 17 12l-8.5 7.5z"/></svg></div>
+      <div class="tb" id="td"><svg viewBox="0 0 24 24"><path d="M4.5 8.5 12 17l7.5-8.5z"/></svg></div>
+      <div class="tb" id="tj"><svg viewBox="0 0 24 24"><path d="M12 3.5 21 15H3z"/></svg></div>
+    </div>
+    <div id="rotate" aria-hidden="true">Turn your phone sideways for a bigger game</div>
+  </div>
+</div>
+<script>
+{
+"use strict";
