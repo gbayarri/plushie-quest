@@ -100,7 +100,7 @@ function bindTouch(id, key, onPress) {
   el.addEventListener('pointerdown', e => { e.preventDefault(); audio.init(); ids.add(e.pointerId); try { el.setPointerCapture(e.pointerId); } catch (x) { } if (onPress) onPress(); upd(); });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, e => { ids.delete(e.pointerId); upd(); });
 }
-bindTouch('tl', 'left'); bindTouch('tr', 'right'); bindTouch('td', 'down'); bindTouch('tj', 'jump', () => { if (G.state !== 'play') input.anyPressed = true; });
+bindTouch('tl', 'left'); bindTouch('tr', 'right'); bindTouch('td', 'down', () => { input.dropPressed = true; }); bindTouch('tj', 'jump', () => { if (G.state !== 'play') input.anyPressed = true; });
 addEventListener('touchstart', () => { if (!document.body.classList.contains('touch')) { document.body.classList.add('touch'); resize(); } }, { passive: true });
 if (matchMedia && matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
 const touchUI = () => document.body.classList.contains('touch');

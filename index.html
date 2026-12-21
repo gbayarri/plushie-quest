@@ -98,7 +98,7 @@ function overlap(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y 
 
 /* ---------- save (one viewer's convenience; may be missing) ---------- */
 const SAVE_KEY = 'plushieQuest.v1';
-const save = { plushies: [], best: {}, music: true, sfx: true, hero: 'capgirl', tilt: false };
+const save = { plushies: [], best: {}, music: true, sfx: true, hero: 'capgirl', tilt: false, soundsBack: true };
 function loadSave(snap) {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { d = null; }
@@ -108,6 +108,8 @@ function loadSave(snap) {
     if (d.best && typeof d.best === 'object') save.best = d.best;
     if (typeof d.music === 'boolean') save.music = d.music;
     if (typeof d.sfx === 'boolean') save.sfx = d.sfx;
+    // once: music and sounds back on (the first phone version had no sound at all, so an "off" may be left from trying)
+    if (!d.soundsBack) { save.music = true; save.sfx = true; }
     if (typeof d.hero === 'string' && HEROES[d.hero]) save.hero = d.hero;
     if (d.room && typeof d.room === 'object') save.room = d.room;
     if (typeof d.tilt === 'boolean') save.tilt = d.tilt;
@@ -116,7 +118,7 @@ function loadSave(snap) {
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* storage unavailable */ } }
 
 /* ---------- input ---------- */
-const input = { left: false, right: false, down: false, jump: false, axis: 0, jumpPressed: false, pausePressed: false, anyPressed: false };
+const input = { left: false, right: false, down: false, jump: false, axis: 0, jumpPressed: false, pausePressed: false, anyPressed: false, dropPressed: false };
 // tilt to run (phones and tablets, an option): raw = smoothed tilt in degrees, zero = how she held it when the level started
 const tilt = { raw: null, zero: null, ok: false, ask: false, listen: 0 };
 function tiltAxis() {
@@ -153,7 +155,7 @@ function pollInput() {
   input.left = l; input.right = r; input.down = d; input.jump = j;
   input.axis = tiltAxis();
 }
-function clearPresses() { input.jumpPressed = false; input.pausePressed = false; input.anyPressed = false; input.padPressed = false; }
+function clearPresses() { input.jumpPressed = false; input.pausePressed = false; input.anyPressed = false; input.padPressed = false; input.dropPressed = false; }
 
 /* ---------- audio (Web Audio synth, starts on first gesture) ---------- */
 // iPhone and iPad: web sound obeys the silent switch unless the page plays like music does, and it can only start
@@ -182,7 +184,7 @@ const audio = {
   },
   tone(f0, f1, dur, type, vol, when, dest) {
     if (!this.ctx) return;
-    const t = (when || this.ctx.currentTime), o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    const t = (when || this.ctx.currentTime + 0.02), o = this.ctx.createOscillator(), g = this.ctx.createGain();   // a hair ahead: iPhones render sound in batches
     o.type = type || 'square'; o.frequency.setValueAtTime(f0, t);
     if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.3, t + 0.008);
@@ -191,14 +193,14 @@ const audio = {
   },
   noise(dur, vol, freq, when, dest) {
     if (!this.ctx || !this.noiseBuf) return;
-    const t = when || this.ctx.currentTime, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    const t = when || this.ctx.currentTime + 0.02, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
     s.buffer = this.noiseBuf; f.type = 'bandpass'; f.frequency.value = freq || 3000; f.Q.value = 0.8;
     g.gain.setValueAtTime(vol || 0.2, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f); f.connect(g); g.connect(dest || this.sfx); s.start(t); s.stop(t + dur + 0.02);
   },
   play(name, arg) {
     if (!this.ctx || !save.sfx) return;
-    const n = this.ctx.currentTime;
+    const n = this.ctx.currentTime + 0.02;
     switch (name) {
       case 'jump': this.tone(330, 720, 0.16, 'square', 0.12); break;
       case 'collect': { const k = Math.min(arg || 0, 10), b = 880 * Math.pow(2, k / 12); this.tone(b, b, 0.07, 'triangle', 0.3); this.tone(b * 1.5, b * 1.5, 0.12, 'triangle', 0.25, n + 0.06); break; }
@@ -4049,7 +4051,7 @@ function supported(w, x, y) { const tx = Math.floor(x / T), ty = Math.floor(y / 
 
 function newPlayer(w) {
   return { x: w.start.x, y: w.start.y, w: 24, h: 58, vx: 0, vy: 0, onGround: false, facing: 1, coyote: 0, buffer: 0, inv: 0, hurtT: 0, hearts: 3,
-    runPh: 0, turn: 0, squash: 0, capSq: 0, scared: false, scaredT: 0, say: '', sayT: 0, sayCd: 0, dropT: 0, prevY: w.start.y, leaf: null, idleT: 0, cheered: false, joyT: 0, sinkX: 0, safe: { x: w.start.x, y: w.start.y }, respawn: { x: w.start.x, y: w.start.y }, sinkT: 0, faintT: 0, winT: 0, airT: 0 };
+    runPh: 0, turn: 0, squash: 0, capSq: 0, scared: false, scaredT: 0, say: '', sayT: 0, sayCd: 0, dropT: 0, dropBuf: 0, prevY: w.start.y, leaf: null, idleT: 0, cheered: false, joyT: 0, sinkX: 0, safe: { x: w.start.x, y: w.start.y }, respawn: { x: w.start.x, y: w.start.y }, sinkT: 0, faintT: 0, winT: 0, airT: 0 };
 }
 
 function startLevel(i) {
@@ -4156,7 +4158,10 @@ function updatePlayer(dt) {
     else { P.vy = -PHYS.jumpV; P.hop = true; audio.play('jump'); P.squash = -0.6; burst(P.x + P.w / 2, P.y + P.h, 'dust', 4, '#fff2d0'); }
     P.coyote = 0; P.buffer = 0;
   }
-  if (input.down && P.onGround && P.dropT <= 0 && onewayAt(w, Math.floor((P.x + P.w / 2) / T), Math.floor((P.y + P.h + 1) / T)) && !solidAt(w, Math.floor((P.x + P.w / 2) / T), Math.floor((P.y + P.h + 1) / T)) && P.downHeld > 0.18) P.dropT = 0.22;
+  const ftx = Math.floor((P.x + P.w / 2) / T), fty = Math.floor((P.y + P.h + 1) / T), onBoard = P.onGround && onewayAt(w, ftx, fty) && !solidAt(w, ftx, fty);
+  // a key or a stick drops her through a board when held a moment; the down button on phones drops her at once, on a tap
+  if (onBoard && P.dropT <= 0 && ((input.down && P.downHeld > 0.18) || (ctl && P.dropBuf > 0))) { P.dropT = 0.22; P.dropBuf = 0; }
+  P.dropBuf -= dt;
   P.downHeld = input.down ? (P.downHeld || 0) + dt : 0;
   P.dropT -= dt;
   if (P.vy >= 0) P.boing = false;
@@ -4418,6 +4423,7 @@ function update(dt) {
       return;
     }
     if (input.jumpPressed) G.P.buffer = PHYS.buffer;
+    if (input.dropPressed) G.P.dropBuf = 0.2;   // the down button: kept a moment, so a tap just before landing on a board counts
     G.acc = Math.min(0.1, (G.acc || 0) + dt);
     while (G.acc >= STEP && G.state === 'play' && !G.overlay) { stepPlay(STEP); G.acc -= STEP; }
     updateParticles(dt); updateCamera(dt);
@@ -5378,7 +5384,7 @@ function bindTouch(id, key, onPress) {
   el.addEventListener('pointerdown', e => { e.preventDefault(); audio.init(); ids.add(e.pointerId); try { el.setPointerCapture(e.pointerId); } catch (x) { } if (onPress) onPress(); upd(); });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, e => { ids.delete(e.pointerId); upd(); });
 }
-bindTouch('tl', 'left'); bindTouch('tr', 'right'); bindTouch('td', 'down'); bindTouch('tj', 'jump', () => { if (G.state !== 'play') input.anyPressed = true; });
+bindTouch('tl', 'left'); bindTouch('tr', 'right'); bindTouch('td', 'down', () => { input.dropPressed = true; }); bindTouch('tj', 'jump', () => { if (G.state !== 'play') input.anyPressed = true; });
 addEventListener('touchstart', () => { if (!document.body.classList.contains('touch')) { document.body.classList.add('touch'); resize(); } }, { passive: true });
 if (matchMedia && matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
 const touchUI = () => document.body.classList.contains('touch');

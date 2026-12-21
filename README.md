@@ -34,6 +34,6 @@ the app is opened with internet.
 ## Controls
 
 - Keyboard: arrows or A and D to move, Space or Up to jump, Down to drop through boards, P to pause, M for music.
-- Phones and tablets: buttons at the bottom, shown while playing. On a board a down button appears: hold it to drop
+- Phones and tablets: buttons at the bottom, shown while playing. On a board a down button appears: tap it to drop
   through. "Tilt to run" (title screen or pause menu): tilt the phone to run, tap anywhere to jump. iPhones and iPads
   ask for permission to use motion.

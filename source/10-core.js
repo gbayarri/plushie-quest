@@ -25,7 +25,7 @@ function overlap(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y 
 
 /* ---------- save (one viewer's convenience; may be missing) ---------- */
 const SAVE_KEY = 'plushieQuest.v1';
-const save = { plushies: [], best: {}, music: true, sfx: true, hero: 'capgirl', tilt: false };
+const save = { plushies: [], best: {}, music: true, sfx: true, hero: 'capgirl', tilt: false, soundsBack: true };
 function loadSave(snap) {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { d = null; }
@@ -35,6 +35,8 @@ function loadSave(snap) {
     if (d.best && typeof d.best === 'object') save.best = d.best;
     if (typeof d.music === 'boolean') save.music = d.music;
     if (typeof d.sfx === 'boolean') save.sfx = d.sfx;
+    // once: music and sounds back on (the first phone version had no sound at all, so an "off" may be left from trying)
+    if (!d.soundsBack) { save.music = true; save.sfx = true; }
     if (typeof d.hero === 'string' && HEROES[d.hero]) save.hero = d.hero;
     if (d.room && typeof d.room === 'object') save.room = d.room;
     if (typeof d.tilt === 'boolean') save.tilt = d.tilt;
@@ -43,7 +45,7 @@ function loadSave(snap) {
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* storage unavailable */ } }
 
 /* ---------- input ---------- */
-const input = { left: false, right: false, down: false, jump: false, axis: 0, jumpPressed: false, pausePressed: false, anyPressed: false };
+const input = { left: false, right: false, down: false, jump: false, axis: 0, jumpPressed: false, pausePressed: false, anyPressed: false, dropPressed: false };
 // tilt to run (phones and tablets, an option): raw = smoothed tilt in degrees, zero = how she held it when the level started
 const tilt = { raw: null, zero: null, ok: false, ask: false, listen: 0 };
 function tiltAxis() {
@@ -80,7 +82,7 @@ function pollInput() {
   input.left = l; input.right = r; input.down = d; input.jump = j;
   input.axis = tiltAxis();
 }
-function clearPresses() { input.jumpPressed = false; input.pausePressed = false; input.anyPressed = false; input.padPressed = false; }
+function clearPresses() { input.jumpPressed = false; input.pausePressed = false; input.anyPressed = false; input.padPressed = false; input.dropPressed = false; }
 
 /* ---------- audio (Web Audio synth, starts on first gesture) ---------- */
 // iPhone and iPad: web sound obeys the silent switch unless the page plays like music does, and it can only start
@@ -109,7 +111,7 @@ const audio = {
   },
   tone(f0, f1, dur, type, vol, when, dest) {
     if (!this.ctx) return;
-    const t = (when || this.ctx.currentTime), o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    const t = (when || this.ctx.currentTime + 0.02), o = this.ctx.createOscillator(), g = this.ctx.createGain();   // a hair ahead: iPhones render sound in batches
     o.type = type || 'square'; o.frequency.setValueAtTime(f0, t);
     if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.3, t + 0.008);
@@ -118,14 +120,14 @@ const audio = {
   },
   noise(dur, vol, freq, when, dest) {
     if (!this.ctx || !this.noiseBuf) return;
-    const t = when || this.ctx.currentTime, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    const t = when || this.ctx.currentTime + 0.02, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
     s.buffer = this.noiseBuf; f.type = 'bandpass'; f.frequency.value = freq || 3000; f.Q.value = 0.8;
     g.gain.setValueAtTime(vol || 0.2, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f); f.connect(g); g.connect(dest || this.sfx); s.start(t); s.stop(t + dur + 0.02);
   },
   play(name, arg) {
     if (!this.ctx || !save.sfx) return;
-    const n = this.ctx.currentTime;
+    const n = this.ctx.currentTime + 0.02;
     switch (name) {
       case 'jump': this.tone(330, 720, 0.16, 'square', 0.12); break;
       case 'collect': { const k = Math.min(arg || 0, 10), b = 880 * Math.pow(2, k / 12); this.tone(b, b, 0.07, 'triangle', 0.3); this.tone(b * 1.5, b * 1.5, 0.12, 'triangle', 0.25, n + 0.06); break; }

@@ -285,7 +285,7 @@ function supported(w, x, y) { const tx = Math.floor(x / T), ty = Math.floor(y / 
 
 function newPlayer(w) {
   return { x: w.start.x, y: w.start.y, w: 24, h: 58, vx: 0, vy: 0, onGround: false, facing: 1, coyote: 0, buffer: 0, inv: 0, hurtT: 0, hearts: 3,
-    runPh: 0, turn: 0, squash: 0, capSq: 0, scared: false, scaredT: 0, say: '', sayT: 0, sayCd: 0, dropT: 0, prevY: w.start.y, leaf: null, idleT: 0, cheered: false, joyT: 0, sinkX: 0, safe: { x: w.start.x, y: w.start.y }, respawn: { x: w.start.x, y: w.start.y }, sinkT: 0, faintT: 0, winT: 0, airT: 0 };
+    runPh: 0, turn: 0, squash: 0, capSq: 0, scared: false, scaredT: 0, say: '', sayT: 0, sayCd: 0, dropT: 0, dropBuf: 0, prevY: w.start.y, leaf: null, idleT: 0, cheered: false, joyT: 0, sinkX: 0, safe: { x: w.start.x, y: w.start.y }, respawn: { x: w.start.x, y: w.start.y }, sinkT: 0, faintT: 0, winT: 0, airT: 0 };
 }
 
 function startLevel(i) {
@@ -392,7 +392,10 @@ function updatePlayer(dt) {
     else { P.vy = -PHYS.jumpV; P.hop = true; audio.play('jump'); P.squash = -0.6; burst(P.x + P.w / 2, P.y + P.h, 'dust', 4, '#fff2d0'); }
     P.coyote = 0; P.buffer = 0;
   }
-  if (input.down && P.onGround && P.dropT <= 0 && onewayAt(w, Math.floor((P.x + P.w / 2) / T), Math.floor((P.y + P.h + 1) / T)) && !solidAt(w, Math.floor((P.x + P.w / 2) / T), Math.floor((P.y + P.h + 1) / T)) && P.downHeld > 0.18) P.dropT = 0.22;
+  const ftx = Math.floor((P.x + P.w / 2) / T), fty = Math.floor((P.y + P.h + 1) / T), onBoard = P.onGround && onewayAt(w, ftx, fty) && !solidAt(w, ftx, fty);
+  // a key or a stick drops her through a board when held a moment; the down button on phones drops her at once, on a tap
+  if (onBoard && P.dropT <= 0 && ((input.down && P.downHeld > 0.18) || (ctl && P.dropBuf > 0))) { P.dropT = 0.22; P.dropBuf = 0; }
+  P.dropBuf -= dt;
   P.downHeld = input.down ? (P.downHeld || 0) + dt : 0;
   P.dropT -= dt;
   if (P.vy >= 0) P.boing = false;
@@ -654,6 +657,7 @@ function update(dt) {
       return;
     }
     if (input.jumpPressed) G.P.buffer = PHYS.buffer;
+    if (input.dropPressed) G.P.dropBuf = 0.2;   // the down button: kept a moment, so a tap just before landing on a board counts
     G.acc = Math.min(0.1, (G.acc || 0) + dt);
     while (G.acc >= STEP && G.state === 'play' && !G.overlay) { stepPlay(STEP); G.acc -= STEP; }
     updateParticles(dt); updateCamera(dt);
