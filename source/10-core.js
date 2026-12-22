@@ -26,19 +26,25 @@ function overlap(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y 
 /* ---------- save (one viewer's convenience; may be missing) ---------- */
 const SAVE_KEY = 'plushieQuest.v1';
 const save = { plushies: [], best: {}, music: true, sfx: true, hero: 'capgirl', tilt: false, soundsBack: true };
+// plushies that were swapped for another one: whoever won the old one now has the new one, in the same place of the room
+const PLUSH_SWAPS = { hamster: 'pineapple' };
 function loadSave(snap) {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { d = null; }
   if (snap && snap.save) d = d || snap.save;
   if (d && typeof d === 'object') {
-    if (Array.isArray(d.plushies)) save.plushies = d.plushies.filter(x => typeof x === 'string');
+    if (Array.isArray(d.plushies)) save.plushies = [...new Set(d.plushies.filter(x => typeof x === 'string').map(id => PLUSH_SWAPS[id] || id))];
     if (d.best && typeof d.best === 'object') save.best = d.best;
     if (typeof d.music === 'boolean') save.music = d.music;
     if (typeof d.sfx === 'boolean') save.sfx = d.sfx;
     // once: music and sounds back on (the first phone version had no sound at all, so an "off" may be left from trying)
     if (!d.soundsBack) { save.music = true; save.sfx = true; }
     if (typeof d.hero === 'string' && HEROES[d.hero]) save.hero = d.hero;
-    if (d.room && typeof d.room === 'object') save.room = d.room;
+    if (d.room && typeof d.room === 'object') {
+      save.room = d.room;
+      const toys = d.room.toys;
+      if (toys && typeof toys === 'object') for (const old in PLUSH_SWAPS) if (toys[old]) { toys[PLUSH_SWAPS[old]] = toys[PLUSH_SWAPS[old]] || toys[old]; delete toys[old]; }
+    }
     if (typeof d.tilt === 'boolean') save.tilt = d.tilt;
   }
 }

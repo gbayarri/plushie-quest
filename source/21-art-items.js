@@ -609,13 +609,44 @@ Object.assign(ITEM_DRAW, {
     c.restore();
   }
 });
+// a green leaf that grows up from (x, y): angle a, length l, half width w, its tip bent sideways by b
+const LEAF = { ol: '#2f7038', dark: '#55ab4c', mid: '#7dcd60', light: '#a5e27e' };
+function plushLeaf(c, x, y, a, l, w, b, fill) {
+  c.save(); c.translate(x, y); c.rotate(a);
+  c.beginPath(); c.moveTo(-w * 0.75, 2);
+  c.bezierCurveTo(-w * 1.25, -l * 0.35, -w * 0.55 + b * 0.2, -l * 0.8, b, -l);
+  c.bezierCurveTo(w * 0.8 + b * 0.4, -l * 0.72, w * 1.25, -l * 0.35, w * 0.75, 2);
+  c.closePath(); fillStroke(c, fill, LEAF.ol, 1.5);
+  c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, -l * 0.3); c.quadraticCurveTo(b * 0.1, -l * 0.55, b * 0.55, -l * 0.78); c.stroke();
+  c.restore();
+}
+// a carrot for an ear: it follows the curve P0..P3 from the head (its thin tip) to its thick round end, where the leaves grow.
+// w = half its width; lines = its little creases: [where along it, which side, how long]
+function carrotEar(c, P0, P1, P2, P3, w, lines) {
+  const ol = '#b85f16', N = 44;
+  const at = t => { const u = 1 - t, q = i => u * u * u * P0[i] + 3 * u * u * t * P1[i] + 3 * u * t * t * P2[i] + t * t * t * P3[i]; return [q(0), q(1)]; };
+  const dir = t => { const u = 1 - t, q = i => 3 * u * u * (P1[i] - P0[i]) + 6 * u * t * (P2[i] - P1[i]) + 3 * t * t * (P3[i] - P2[i]), x = q(0), y = q(1), n = Math.hypot(x, y) || 1; return [x / n, y / n]; };
+  const half = t => w * (0.42 + 0.58 * Math.sin(Math.min(1, t / 0.72) * Math.PI / 2)) * (t > 0.8 ? Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.8) / 0.2, 2))) : 1);
+  const side = (t, k) => { const p = at(t), d = dir(t), h = half(t); return [p[0] - d[1] * h * k, p[1] + d[0] * h * k]; };
+  const path = () => { c.beginPath(); for (let i = 0; i <= N; i++) { const p = side(i / N, -1); i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); } for (let i = N; i >= 0; i--) { const p = side(i / N, 1); c.lineTo(p[0], p[1]); } c.closePath(); };
+  const e = at(0.97), ed = dir(0.97), ea = Math.atan2(ed[0], -ed[1]);
+  for (const [da, l, lw, col] of [[-0.6, 10, 2.9, LEAF.dark], [0.6, 10, 2.9, LEAF.dark], [0, 13, 3.3, LEAF.light]]) plushLeaf(c, e[0], e[1], ea + da, l, lw, da * 3, col);
+  path(); c.fillStyle = '#ff9d3c'; c.fill();
+  c.save(); path(); c.clip();
+  c.strokeStyle = '#dd7a22'; c.lineWidth = 1.5;
+  for (const [t, k, len] of lines) { const p = at(t), a = side(t, k), d = dir(t), b = [a[0] + (p[0] - a[0]) * len, a[1] + (p[1] - a[1]) * len]; c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo((a[0] + b[0]) / 2 - d[0] * 1.4, (a[1] + b[1]) / 2 - d[1] * 1.4, b[0], b[1]); c.stroke(); }
+  const p = at(0.8), d = dir(0.8), h = half(0.8); c.fillStyle = 'rgba(255,255,255,0.45)'; ell(c, p[0] + d[1] * h * 0.5, p[1] - d[0] * h * 0.5, 1.5, 3.4, Math.atan2(d[0], -d[1])); c.fill();
+  c.restore();
+  path(); c.strokeStyle = ol; c.lineWidth = 1.7; c.stroke();
+}
 Object.assign(PLUSH_DRAW, {
   bunny(c) {
-    const ol = '#a07a86', fur = '#fff8f4', pink = '#ffc4d6';
+    // Lola: the ears are two carrots, one up and one folded
+    const ol = '#a07a86', fur = '#fff8f4', pink = '#ffc4d6', k0 = 0.87;
+    c.save(); c.translate(0, 30 * (1 - k0)); c.scale(k0, k0);   // a little smaller, so the tall ears fit in the picture
     c.lineJoin = 'round'; c.lineCap = 'round';
-    for (const [k, a] of [[-1, -0.18], [1, 0.22]]) { c.save(); c.translate(k * 9, -22); c.rotate(a); ell(c, 0, -14, 7, 16); fillStroke(c, fur, ol, 1.7); ell(c, 0, -13, 3.6, 11); c.fillStyle = pink; c.fill(); c.restore(); }
-    // a pink bow on one ear
-    c.save(); c.translate(12, -34); c.rotate(0.3); for (const k of [-1, 1]) { c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(k * 7, -6, k * 8, 0); c.quadraticCurveTo(k * 7, 6, 0, 0); fillStroke(c, '#ff8fb8', '#c4527e', 1.1); } circ(c, 0, 0, 2); fillStroke(c, '#ff6f9f', '#c4527e', 0.8); c.restore();
+    carrotEar(c, [-8, -18], [-10, -28], [-13, -37], [-14.5, -45], 8.2, [[0.3, -1, 0.9], [0.44, 1, 1], [0.6, -1, 1], [0.74, 1, 0.9]]);
+    carrotEar(c, [8, -16], [10, -47], [27, -48], [31, -25], 8, [[0.26, -1, 0.9], [0.42, -1, 0.62], [0.58, -1, 0.62], [0.74, -1, 0.8]]);
     ell(c, 0, 18, 17, 13); fillStroke(c, fur, ol, 1.8);
     for (const k of [-1, 1]) { ell(c, k * 9, 29, 6.5, 4); fillStroke(c, fur, ol, 1.5); ell(c, k * 9, 29.5, 3, 1.8); c.fillStyle = pink; c.fill(); }
     for (const k of [-1, 1]) { ell(c, k * 12, 14, 4.5, 6, k * 0.3); fillStroke(c, fur, ol, 1.3); }
@@ -623,7 +654,11 @@ Object.assign(PLUSH_DRAW, {
     dotEyes(c, -8, 8, -7, 2.6); cheeks(c, -13, 13, -1, 3.2);
     c.fillStyle = '#ff8fab'; ell(c, 0, -2.5, 2.2, 1.6); c.fill();
     c.strokeStyle = ol; c.lineWidth = 1.2; c.beginPath(); c.moveTo(0, -1); c.lineTo(0, 0.5); c.arc(-1.6, 0.5, 1.6, 0, Math.PI * 0.9); c.moveTo(0, 0.5); c.arc(1.6, 0.5, 1.6, Math.PI, Math.PI * 0.1, true); c.stroke();
-    stitch(c, 0, 10, 0, 27, '#e0c8c8'); plushTag(c, -16, 21);
+    stitch(c, 0, 13, 0, 27, '#e0c8c8');
+    // a pink bow where the folded ear starts
+    c.save(); c.translate(12, -21); c.rotate(0.4); for (const k of [-1, 1]) { c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(k * 7, -6, k * 8, 0); c.quadraticCurveTo(k * 7, 6, 0, 0); fillStroke(c, '#ff8fb8', '#c4527e', 1.1); } circ(c, 0, 0, 2); fillStroke(c, '#ff6f9f', '#c4527e', 0.8); c.restore();
+    plushTag(c, -16, 21);
+    c.restore();
   },
   sheep(c) {
     const ol = '#9a8a8a', wool = '#fffdf8', face = '#f2dcd2';
@@ -682,21 +717,36 @@ Object.assign(ITEM_DRAW, {
   }
 });
 Object.assign(PLUSH_DRAW, {
-  hamster(c) {
-    const ol = '#9a6a4a', fur = '#ffc98a', wh = '#fff6ea';
+  pineapple(c) {
+    // Pinyi: a yellow pineapple on holiday, with a flower on one side and one arm waving
+    const ol = '#a06c14', yel = '#ffdc48', ink = '#7a4a10';
     c.lineJoin = 'round'; c.lineCap = 'round';
-    for (const k of [-1, 1]) { circ(c, k * 16, -20, 7); fillStroke(c, fur, ol, 1.6); circ(c, k * 16, -20, 3.6); c.fillStyle = '#ffb3c8'; c.fill(); }
-    ell(c, 0, 6, 27, 25); fillStroke(c, fur, ol, 1.8);
-    ell(c, 0, 14, 17, 15); c.fillStyle = wh; c.fill();
-    for (const k of [-1, 1]) { ell(c, k * 15, 3, 9, 8); c.fillStyle = wh; c.fill(); }
-    for (const k of [-1, 1]) { ell(c, k * 10, 30, 6, 3.4); fillStroke(c, '#ffd2c4', ol, 1.3); }
-    // a sunflower seed held in its paws
-    c.save(); c.translate(0, 15); ell(c, 0, 0, 4, 6.5); fillStroke(c, '#5a4a40', '#3a2a20', 1); c.strokeStyle = '#ffffff'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, -5); c.lineTo(0, 5); c.stroke(); c.restore();
-    for (const k of [-1, 1]) { ell(c, k * 5, 14, 3.6, 3, k * 0.4); fillStroke(c, '#ffd2c4', ol, 1.1); }
-    dotEyes(c, -8.5, 8.5, -5, 2.6); cheeks(c, -15, 15, 3, 3.6);
-    c.fillStyle = '#ff8fab'; ell(c, 0, 0, 2.2, 1.6); c.fill();
-    c.strokeStyle = ol; c.lineWidth = 1.2; c.beginPath(); c.arc(-1.6, 2.4, 1.6, 0.2, Math.PI - 0.2); c.arc(1.6, 2.4, 1.6, 0.2, Math.PI - 0.2); c.stroke();
-    plushTag(c, 20, 20);
+    for (const k of [-1, 1]) { ell(c, k * 8.5, 30, 5.6, 3.5); fillStroke(c, yel, ol, 1.5); }
+    ell(c, -20.5, 13, 3.6, 6, 0.6); fillStroke(c, yel, ol, 1.5); ell(c, 21.5, 4, 3.6, 6.4, 0.9); fillStroke(c, yel, ol, 1.5);
+    // the crown: tall leaves at the back, long ones falling to the sides, small light ones in front
+    for (const [x, a, l, w, b, col] of [[-3, -0.42, 30, 4.8, -9, 'mid'], [3, 0.42, 30, 4.8, 9, 'mid'], [0, 0, 31, 5, 3, 'mid'], [-8, -1.12, 27, 4.8, -13, 'dark'], [8, 1.12, 27, 4.8, 13, 'dark'], [-5, -0.74, 23, 4.8, -8, 'light'], [5, 0.74, 23, 4.8, 8, 'light'], [0, -0.06, 19, 5, -2, 'light']]) plushLeaf(c, x, -9, a, l, w, b, LEAF[col]);
+    const body = () => { c.beginPath(); c.moveTo(0, -13); c.bezierCurveTo(12, -13, 18, -5, 19, 8); c.bezierCurveTo(20, 23, 13, 31, 0, 31); c.bezierCurveTo(-13, 31, -20, 23, -19, 8); c.bezierCurveTo(-18, -5, -12, -13, 0, -13); c.closePath(); };
+    body(); c.fillStyle = yel; c.fill();
+    // a stitched diamond net that follows the round body and fades out behind the face
+    c.save(); body(); c.clip();
+    c.strokeStyle = '#e09a20'; c.lineWidth = 1.3; c.setLineDash([2.4, 2.4]);
+    for (const s of [-1, 1]) for (let k = -5; k <= 5; k++) {
+      c.beginPath(); let on = false;
+      for (let v = -1.55; v <= 1.56; v += 0.05) {
+        const u = (k + 0.5) * 0.62 + s * v * 0.8; if (Math.abs(u) > 1.52) { on = false; continue; }
+        const x = 19.5 * Math.sin(u) * Math.pow(Math.max(0, Math.cos(v * 0.97)), 0.42), y = 9 + 22 * Math.sin(v);
+        on ? c.lineTo(x, y) : c.moveTo(x, y); on = true;
+      }
+      c.stroke();
+    }
+    c.setLineDash([]);
+    c.save(); c.translate(0, 10); c.scale(1, 0.62); const g = c.createRadialGradient(0, 0, 9.35, 0, 0, 17); g.addColorStop(0, yel); g.addColorStop(1, yel + '00'); c.fillStyle = g; circ(c, 0, 0, 17); c.fill(); c.restore();
+    c.restore();
+    body(); c.strokeStyle = ol; c.lineWidth = 1.8; c.stroke();
+    c.save(); c.translate(-9.5, -12.5); for (let i = 0; i < 5; i++) { c.save(); c.rotate(i * TAU / 5 - 0.3); ell(c, 0, -4.4, 3.1, 4); fillStroke(c, '#ff8fb8', '#c4527e', 1.1); c.restore(); } circ(c, 0, 0, 2.1); fillStroke(c, '#ffe26a', '#c9862a', 0.9); c.restore();
+    dotEyes(c, -6.8, 6.8, 8, 2.6); cheeks(c, -12.4, 12.4, 13.6, 3.3);
+    c.beginPath(); c.moveTo(-3, 11.6); c.quadraticCurveTo(0, 12.4, 3, 11.6); c.quadraticCurveTo(2.6, 16.2, 0, 16.2); c.quadraticCurveTo(-2.6, 16.2, -3, 11.6); c.closePath(); fillStroke(c, '#d8506a', ink, 1.2);
+    plushTag(c, 14, 24);
   },
   koala(c) {
     const ol = '#5a5a6a', fur = '#b8b8c8', light = '#e8e8f2';

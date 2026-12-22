@@ -192,7 +192,7 @@ function drawRoyalShop(c, x, y, t) {
   // door, windows, sign
   c.beginPath(); c.moveTo(-26, 0); c.lineTo(-26, -60); c.arc(0, -60, 26, Math.PI, TAU); c.lineTo(26, 0); c.closePath(); fillStroke(c, '#ffb3cf', '#c4527e', 2.2);
   heartPath(c, 0, -54, 9); fillStroke(c, '#ff6f9f', '#c4527e', 1.4);
-  for (const [wx, id] of [[-56, 'hamster'], [56, 'koala']]) { circ(c, wx, -84, 19); fillStroke(c, '#fff3c4', '#5a4a8a', 2.4); drawPlushie(c, id, wx, -83, 27); }
+  for (const [wx, id] of [[-56, 'pineapple'], [56, 'koala']]) { circ(c, wx, -84, 19); fillStroke(c, '#fff3c4', '#5a4a8a', 2.4); drawPlushie(c, id, wx, -83, 27); }
   rr(c, -66, -164, 132, 38, 18); fillStroke(c, '#ffe46b', '#c49a1a', 2.4);
   c.fillStyle = '#c4527e'; c.font = '700 22px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Plushies', 0, -144);
   for (let i = 0; i < 5; i++) { const a = t * 1.4 + i * 1.26; drawSparkle(c, Math.cos(a) * 112, -150 + Math.sin(a * 1.3) * 50, 4 + Math.sin(t * 5 + i) * 2, '#fff7b0'); }

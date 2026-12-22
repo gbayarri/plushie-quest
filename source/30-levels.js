@@ -11,7 +11,7 @@ const PLUSHIES = {
   nigiri: { name: 'Nigiri', short: 'Nigiri' },
   bunny: { name: 'Lola the bunny', short: 'Bunny' }, sheep: { name: 'Cotton the sheep', short: 'Sheep', note: 'As soft as a cloud!' }, panda: { name: 'Bambu the panda', short: 'Panda' },
   porquicorn: { name: 'Porqui the porquicorn', short: 'Porquicorn', note: 'Half pig, half unicorn!' },
-  hamster: { name: 'Pipa the hamster', short: 'Hamster' }, koala: { name: 'Kiwi the koala', short: 'Koala' }, dino: { name: 'Dina the dino', short: 'Dino', note: 'A gentle little dinosaur!' },
+  pineapple: { name: 'Pinyi the pineapple', short: 'Pinyi' }, koala: { name: 'Kiwi the koala', short: 'Koala' }, dino: { name: 'Dina the dino', short: 'Dino', note: 'A gentle little dinosaur!' },
   avocado: { name: 'Caty the avocado', short: 'Caty' }
 };
 // The plan: only level 1 is built; the others show on the shelf as gifts to come.
@@ -20,7 +20,7 @@ const LEVEL_PLAN = [
   { n: 2, name: 'Mushroom Forest', N: 30, plush: ['redpanda', 'hedgehog', 'otter', 'chick'] },
   { n: 3, name: 'Bubble Bath Palace', N: 30, plush: ['penguin', 'seal', 'duckling', 'nigiri'] },
   { n: 4, name: 'Candy Clouds', N: 35, plush: ['bunny', 'sheep', 'panda', 'avocado'] },
-  { n: 5, name: 'Mussel Castle', N: 40, plush: ['hamster', 'koala', 'dino', 'porquicorn'] }
+  { n: 5, name: 'Mussel Castle', N: 40, plush: ['pineapple', 'koala', 'dino', 'porquicorn'] }
 ];
 
 // Level builder: works on a grid of characters, so levels stay easy to read and change.
@@ -518,6 +518,6 @@ const LEVELS = [
   { id: 'forest', n: 2, name: 'Mushroom Forest', N: 30, plush: ['redpanda', 'hedgehog', 'otter', 'chick'], build: buildLevel2, theme: 'forest' },
   { id: 'bath', n: 3, name: 'Bubble Bath Palace', N: 30, plush: ['penguin', 'seal', 'duckling', 'nigiri'], build: buildLevel3, theme: 'bath' },
   { id: 'candy', n: 4, name: 'Candy Clouds', N: 35, plush: ['bunny', 'sheep', 'panda', 'avocado'], build: buildLevel4, theme: 'candy' },
-  { id: 'castle', n: 5, name: 'Mussel Castle', N: 40, plush: ['hamster', 'koala', 'dino', 'porquicorn'], build: buildLevel5, theme: 'castle' }
+  { id: 'castle', n: 5, name: 'Mussel Castle', N: 40, plush: ['pineapple', 'koala', 'dino', 'porquicorn'], build: buildLevel5, theme: 'castle' }
 ];
 const levelUnlocked = i => i === 0 || !!(save.best[LEVELS[i - 1].id]);
