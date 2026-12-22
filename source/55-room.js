@@ -1,10 +1,15 @@
 /* ================= THE PLUSHIE ROOM: a reward for collecting all 20 plushies ================= */
 // Her bedroom. Drag the plushies (and her) anywhere: they settle on the floor, the bed, the shelves, the window sill,
 // the bean bag or the toy box. Change the wallpaper, the rug and the lights. Everything is saved.
+// Cues, a rag doll, hides in the toy box until someone opens it; from then on she is one more toy of the room.
 const ROOM_WALLS = 5, ROOM_RUGS = 4;
 const allPlushieIds = () => LEVEL_PLAN.reduce((a, l) => a.concat(l.plush), []);
 const hasAllPlushies = () => allPlushieIds().every(id => save.plushies.includes(id));
-const R = { toys: [], girl: null, drag: null, cursor: { x: 340, y: 300 }, kb: false, cheerT: 0, bubble: null, span: null };
+const R = { toys: [], girl: null, drag: null, cursor: { x: 340, y: 300 }, kb: false, cheerT: 0, bubble: null, span: null, box: { st: 'still', t: 0 } };
+// sizes in the room. px: her picture (held: while carried); up: its middle above the ground; hw, h: what a finger can grab; talk: the bubble above the ground; sh: shadow
+const TOY = { px: 52, held: 58, up: 24, hw: 26, h: 54, talk: 66, sh: 20, glow: 32 }, CUES = { px: 76, held: 84, up: 35, hw: 34, h: 84, talk: 96, sh: 25, glow: 46 };
+const toySize = o => o.id === 'cues' ? CUES : TOY;
+const roomFolk = () => R.toys.filter(o => !o.inBox).concat([R.girl]);   // everyone who can be seen and grabbed
 const roomSpan = () => [SAFE.l, viewW - SAFE.r];   // the part of the room clear of a phone's notch: furniture and buttons stay inside
 
 function roomLayout(W) {
@@ -45,13 +50,15 @@ function roomTidyPositions(W) {
     else if (i < 15) pos[id] = [L.bed.x0 + 40 + k * ((L.bed.x1 - L.bed.x0 - 80) / 4), L.bed.top];
     else pos[id] = [L.a + (L.b - L.a) * 0.1 + k * ((L.b - L.a) * 0.62 / 4), 530 - (k % 2) * 14];
   });
+  pos.cues = [(L.box.x0 + L.box.x1) / 2, L.box.top];   // on top of her toy box
   return pos;
 }
 function openRoom(preview) {
   G.state = 'room'; G.sel = -1; R.preview = !!preview; R.drag = null; R.bubble = null; R.cheerT = 0;
   const sr = save.room || {}, tidy = roomTidyPositions(viewW), sp = sr.toys || {}, [a, b] = roomSpan(), fx = f => a + f * (b - a);
   R.span = [a, b];
-  R.toys = allPlushieIds().map(id => { const p = sp[id] ? [fx(sp[id][0]), sp[id][1]] : tidy[id]; return { id, x: p[0], y: p[1], ty: p[1], vy: 0, hop: 0 }; });
+  R.box = { st: sr.cues ? 'still' : 'hide', t: -0.9, beat: -1 };
+  R.toys = allPlushieIds().concat(sr.cues ? ['cues'] : []).map(id => { const p = sp[id] ? [fx(sp[id][0]), sp[id][1]] : tidy[id]; return { id, x: p[0], y: p[1], ty: p[1], vy: 0, hop: 0 }; });
   const gp = sr.girl ? [fx(sr.girl[0]), sr.girl[1]] : [fx(0.56), 486];
   R.girl = { girl: true, x: gp[0], y: gp[1], ty: gp[1], vy: 0, hop: 0 };
   R.cursor = { x: (a + b) / 2, y: 360 };
@@ -59,7 +66,7 @@ function openRoom(preview) {
 }
 function saveRoom() {
   const [a, b] = roomSpan(), f = x => +((x - a) / (b - a)).toFixed(5), toys = {};   // a fraction of the way across the room
-  for (const o of R.toys) toys[o.id] = [f(o.x), Math.round(o.ty)];
+  for (const o of R.toys) if (o.id !== 'cues' || !R.preview) toys[o.id] = [f(o.x), Math.round(o.ty)];   // a peek does not spoil the surprise
   save.room = Object.assign({}, save.room, { toys, girl: [f(R.girl.x), Math.round(R.girl.ty)] });
   writeSave();
 }
@@ -67,37 +74,36 @@ function roomSet(key, v) { save.room = Object.assign({}, save.room, { [key]: v }
 function leaveRoom() { saveRoom(); audio.stopMusic(); openMap(); }
 function roomTidy() {
   const tidy = roomTidyPositions(viewW);
-  for (const o of R.toys) { o.x = tidy[o.id][0]; o.ty = tidy[o.id][1]; o.y = o.ty - 120 - Math.random() * 80; o.vy = 0; }
+  for (const o of R.toys) { o.x = tidy[o.id][0]; o.ty = tidy[o.id][1]; o.y = o.ty - 120 - Math.random() * 80; o.vy = 0; o.vx = 0; }
   const [a, b] = roomSpan(); R.girl.x = a + (b - a) * 0.56; R.girl.ty = 486; R.girl.y = 486;
   audio.play('check'); saveRoom();
 }
 // the things she can grab, topmost first
 function roomHit(x, y) {
-  const all = R.toys.concat([R.girl]).sort((a, b) => b.ty - a.ty);
-  for (const o of all) {
-    const hw = o.girl ? 24 : 26, h = o.girl ? 116 : 54;
+  for (const o of roomFolk().sort((a, b) => a.ty - b.ty).reverse()) {   // the order they are drawn in, from the front
+    const hw = o.girl ? 24 : toySize(o).hw, h = o.girl ? 116 : toySize(o).h;
     if (x >= o.x - hw && x <= o.x + hw && y >= o.y - h && y <= o.y + 4) return o;
   }
   return null;
 }
-function roomGrab(o, x, y, kb) { R.drag = { o, offx: o.x - x, offy: o.y - y, sx: x, sy: y, moved: false, kb }; o.held = true; o.vy = 0; audio.play('select'); }
+function roomGrab(o, x, y, kb) { R.drag = { o, offx: o.x - x, offy: o.y - y, sx: x, sy: y, moved: false, kb }; o.held = true; o.vy = 0; o.vx = 0; audio.play('select'); }
 function roomDrop() {
   const d = R.drag; if (!d) return;
   const o = d.o; o.held = false; R.drag = null;
   if (!d.moved && !d.kb) {
     // a tap: it does a happy little hop and says who it is
     o.hop = 0.45; audio.play('heart');
-    R.bubble = { o, txt: o.girl ? 'Hi!' : PLUSHIES[o.id].name, t: 1.8 };
+    R.bubble = { o, txt: o.girl ? 'Hi!' : PLUSHIES[o.id].says || PLUSHIES[o.id].name, t: 1.8 };
     burst(o.x, o.y - 40, 'heart', 3, '#ff8fb8');
     return;
   }
   const L = roomLayout(viewW);
-  o.x = clamp(o.x, L.a + 24, L.b - 24);
+  const m = o.girl ? 24 : toySize(o).hw - 2; o.x = clamp(o.x, L.a + m, L.b - m);
   o.ty = roomRestY(L, o.x, o.y);
   if (!o.girl) R.cheerT = 1.1;
   saveRoom();
 }
-function roomDown(p) { R.kb = false; R.cursor = { x: p.x, y: p.y }; const o = roomHit(p.x, p.y); if (o) roomGrab(o, p.x, p.y, false); }
+function roomDown(p) { R.kb = false; R.cursor = { x: p.x, y: p.y }; const o = roomHit(p.x, p.y); if (o) roomGrab(o, p.x, p.y, false); else if (boxHit(p.x, p.y)) openToyBox(); }
 function roomMove(p) {
   if (!R.drag || R.drag.kb) return;
   const d = R.drag; d.o.x = p.x + d.offx; d.o.y = p.y + d.offy;
@@ -111,7 +117,53 @@ function roomAction() {
   const c = R.cursor;
   for (let i = G.buttons.length - 1; i >= 0; i--) { const b = G.buttons[i]; if (c.x >= b.x && c.x <= b.x + b.w && c.y >= b.y && c.y <= b.y + b.h) { activate(b); return; } }
   const o = roomHit(c.x, c.y);
-  if (o) { roomGrab(o, c.x, c.y, true); R.drag.offx = 0; R.drag.offy = o.girl ? 50 : 22; }
+  if (o) { roomGrab(o, c.x, c.y, true); R.drag.offx = 0; R.drag.offy = o.girl ? 50 : toySize(o).up - 2; }
+  else if (boxHit(c.x, c.y)) openToyBox();
+}
+
+/* ---------- the toy box: Cues hides in it ---------- */
+// R.box.st: hide (the lid moves, she looks out), open (she pops up and says her name), shut (she has jumped out), still; R.box.t: seconds since then
+const LID_ROUND = 4.2, LID_JUMP = 1.9;
+// how the lid moves while she hides, over and over: it rattles, lifts for her to look left and right, and falls shut
+function lidMove() {
+  const B = R.box, n = Math.floor(B.t / LID_ROUND), u = B.t - n * LID_ROUND;
+  if (B.st !== 'hide' || B.t < 0) return { up: 0, tilt: 0 };
+  if (u < 1) { const s = Math.sin(u * TAU * 2); return { up: Math.abs(s) * 11, tilt: s * 0.05 }; }
+  if (u >= 3.02) return { up: u < 3.2 ? Math.sin((u - 3.02) / 0.18 * Math.PI) * 4 : 0, tilt: 0 };
+  const e = clamp((u - 1.25) / 0.25, 0, 1), k = u < 2.9 ? e * e * (3 - 2 * e) : 1 - Math.pow((u - 2.9) / 0.12, 2), v = clamp((u - 1.5) / 1.4, 0, 1);
+  return { up: k * (32 + Math.sin(v * TAU * 2) * 1.5), tilt: k * 0.07 * (n % 2 ? -1 : 1), look: clamp(Math.sin(v * TAU) * -1.6, -1, 1), blink: v > 0.45 && v < 0.54 };
+}
+function boxHit(x, y) {   // the toy box can be opened, and the point is on it, on its lid or on her
+  const B = R.box, b = roomLayout(viewW).box;
+  return (B.st === 'hide' || B.st === 'open') && x >= b.x0 - 12 && x <= b.x1 + 12 && y >= b.top - (B.st === 'open' ? 96 : 50) && y <= b.front + 8;
+}
+function openToyBox() {
+  const B = R.box, b = roomLayout(viewW).box;
+  if (B.st === 'open') { B.t = Math.max(B.t, LID_JUMP - 0.15); return; }   // tapped again: out she jumps
+  let n = 0;   // whoever stood on the lid hops down beside the box (0.61 s in the air)
+  for (const o of roomFolk()) if (!o.held && o.ty === b.top && o.x > b.x0 && o.x < b.x1) { o.ty = 540; o.vy = -420; o.vx = (b.x0 - 34 - 44 * n++ - o.x) / 0.61; }
+  const o = { id: 'cues', x: (b.x0 + b.x1) / 2, y: b.top + 70, ty: b.top, vy: 0, hop: 0, inBox: true, z: 1.2 };
+  R.toys.push(o); R.box = { st: 'open', t: 0, o };
+  if (!R.preview) { roomSet('cues', true); saveRoom(); }
+  audio.play('spring');
+}
+function updateToyBox(dt) {
+  const B = R.box; if (B.st === 'still') return;
+  B.t += dt;
+  if (B.st === 'hide') {   // knocks with the lid, only the first few times
+    if (B.t < 0) return;
+    const n = Math.floor(B.t / LID_ROUND), u = B.t - n * LID_ROUND, beat = n * 5 + (u < 1 ? Math.floor(u * 4) : u < 3.02 ? 3 : 4);
+    if (beat !== B.beat) { B.beat = beat; if (n < 3) audio.play('knock', beat % 5 === 4); }
+  } else if (B.st === 'open') {   // up like a jack-in-the-box, a wave, a little crouch and a jump
+    const o = B.o, b = roomLayout(viewW).box, s = Math.max(0, B.t - 0.05), k = 1 - Math.exp(-7 * s) * Math.cos(14 * s), c = clamp((B.t - LID_JUMP) / 0.15 + 1, 0, 1);
+    o.x = (b.x0 + b.x1) / 2; o.ty = b.top; o.y = b.top + 12 + 58 * (1 - k) + Math.sin(c * Math.PI) * 9;
+    if (!B.said && B.t > 0.2) {
+      B.said = true; R.bubble = { o, txt: PLUSHIES.cues.says, t: 2.9 }; R.cheerT = 2.6; audio.play('plushie');
+      for (const k of [-1, 1]) { burst(o.x + k * 52, b.top - 46, 'sparkle', 6, '#fff3a0'); burst(o.x + k * 52, b.top - 46, 'heart', 4, '#ff8fb8'); for (const col of ['#ffe46b', '#9fd4ff', '#ff8fb8', '#a8eab8']) burst(o.x + k * 56, b.top - 60, 'confetti', 3, col); }
+    }
+    if (B.t >= LID_JUMP) { o.inBox = false; o.y = b.top - 1; o.vy = -480; B.st = 'shut'; B.t = 0; audio.play('jump'); }
+  } else if (!B.thud && B.t > 0.18) { B.thud = true; audio.play('knock', true);
+  } else if (B.t > 0.7) { B.st = 'still'; saveRoom(); }   // everyone has landed
 }
 function updateRoom(dt) {
   const span = roomSpan();
@@ -123,12 +175,13 @@ function updateRoom(dt) {
   if ((mv || mvy) && !R.kb) { R.kb = true; R.cursor = { x: viewW / 2, y: 330 }; }
   if (mv || mvy) { R.cursor.x = clamp(R.cursor.x + mv * 380 * dt, SAFE.l + 8, viewW - SAFE.r - 8); R.cursor.y = clamp(R.cursor.y + mvy * 380 * dt, 8, VIEW_H - SAFE.b - 8); }
   if (R.drag && R.drag.kb) { const o = R.drag.o; o.x = R.cursor.x + R.drag.offx; o.y = R.cursor.y + R.drag.offy; }
-  for (const o of R.toys.concat([R.girl])) {
-    o.hop = Math.max(0, o.hop - dt);
+  updateToyBox(dt);
+  for (const o of roomFolk()) {
+    o.hop = Math.max(0, o.hop - dt); if (o.z) o.z = Math.max(1, o.z - dt * 0.4);
     if (o.held) continue;
     if (o.y < o.ty || o.vy < 0) {
-      o.vy += 1800 * dt; o.y += o.vy * dt;
-      if (o.y >= o.ty) { o.y = o.ty; if (o.vy > 260) { o.vy = -o.vy * 0.28; audio.play('pop'); burst(o.x, o.y, 'dust', 4, '#ffffff'); } else o.vy = 0; }
+      o.vy += 1800 * dt; o.y += o.vy * dt; if (o.vx) o.x += o.vx * dt;
+      if (o.y >= o.ty) { o.y = o.ty; o.vx = 0; if (o.vy > 260) { o.vy = -o.vy * 0.28; audio.play('pop'); burst(o.x, o.y, 'dust', 4, '#ffffff'); } else o.vy = 0; }
     } else o.y = o.ty;
   }
   R.cheerT -= dt; if (R.bubble) { R.bubble.t -= dt; if (R.bubble.t <= 0) R.bubble = null; }
@@ -219,17 +272,42 @@ function drawRoomFurniture(c, L, W, t, night, rug) {
   fillStroke(c, '#c9b0ff', '#7a62c8', 2.2);
   c.fillStyle = 'rgba(255,255,255,0.35)'; ell(c, bg.x - 22, bg.top + 6, 20, 7, -0.3); c.fill();
   kface(c, bg.x, bg.front - 22, 1.1, { closed: true, ink: '#5a3a9a' });
-  // toy box
-  const bx = L.box;
-  rr(c, bx.x0, bx.top, bx.x1 - bx.x0, bx.front - bx.top, 8); fillStroke(c, '#9fdcff', '#3a8fc4', 2.2);
-  rr(c, bx.x0 - 4, bx.top - 6, bx.x1 - bx.x0 + 8, 12, 5); fillStroke(c, '#c9ecff', '#3a8fc4', 2);
-  c.fillStyle = '#ff8fb8'; starPath(c, (bx.x0 + bx.x1) / 2, (bx.top + bx.front) / 2 + 4, 12, 5.5, 0); c.fill();
   // lamp and plant
   const lx = L.b - 24;
   rr(c, lx - 2, 300, 4, 108, 2); fillStroke(c, '#c49a7a', '#8a6a4a', 1);
   if (night) { const gl = c.createRadialGradient(lx, 300, 4, lx, 300, 110); gl.addColorStop(0, 'rgba(255,230,160,0.55)'); gl.addColorStop(1, 'rgba(255,230,160,0)'); c.fillStyle = gl; c.fillRect(lx - 110, 190, 220, 220); }
   c.beginPath(); c.moveTo(lx - 20, 304); c.lineTo(lx + 20, 304); c.lineTo(lx + 12, 276); c.lineTo(lx - 12, 276); c.closePath(); fillStroke(c, night ? '#fff1a0' : '#ffd6e6', '#c49a7a', 1.6);
   DECOR.plant(c, L.a + 318, 436, t, 0.9);
+}
+// the toy box, with its lid shut, lifted by Cues, or standing open behind her. lit: the keyboard's heart is on it
+function drawToyBox(c, b, t, lit) {
+  const B = R.box, w = b.x1 - b.x0, cx = (b.x0 + b.x1) / 2, ol = '#3a8fc4', m = lidMove();
+  const open = B.st === 'open' ? Math.min(1, B.t / 0.16) : B.st === 'shut' ? Math.max(0, 1 - B.t / 0.18) : 0;
+  if (lit) { rr(c, b.x0 - 9, b.top - 11, w + 18, b.front - b.top + 16, 13); c.fillStyle = 'rgba(255,250,210,0.95)'; c.fill(); }
+  if (open) {
+    const h = 12 + 42 * open;
+    rr(c, b.x0 - 4, b.top + 2 - h, w + 8, h, 7); fillStroke(c, '#c9ecff', ol, 2);
+    rr(c, b.x0 + 3, b.top + 9 - h, w - 6, h - 6, 5); c.fillStyle = '#8accf2'; c.fill();
+    c.fillStyle = '#2f77a8'; c.fillRect(b.x0 + 2, b.top - 4, w - 4, 12);
+    if (B.st === 'open') {
+      for (let i = 0; i < 9; i++) { const a = -Math.PI * (0.02 + 0.12 * i), r = 58 + (i * 7) % 5 * 5; drawSparkle(c, cx + Math.cos(a) * r, b.top - 34 + Math.sin(a) * r * 0.8, (5 + (i * 3) % 4) * (0.7 + 0.3 * Math.sin(t * 7 + i * 2)) * open, i % 2 ? '#fff7b0' : '#ffd0e4'); }
+      c.save(); c.beginPath(); c.rect(b.x0 - 60, b.top - 200, w + 120, 202); c.rect(b.x0 + 2, b.top, w - 4, b.front - b.top - 2); c.clip(); drawCues(c, B.o, t); c.restore();
+    }
+  } else if (m.up > 5) {   // the dark gap under the lid, and her in it
+    const y = b.top - m.up, under = (x0, x1, y1) => { c.beginPath(); c.moveTo(x0, y + m.tilt * (x0 - cx)); c.lineTo(x1, y + m.tilt * (x1 - cx)); c.lineTo(x1, y1); c.lineTo(x0, y1); c.closePath(); };
+    under(b.x0 + 3, b.x1 - 3, b.top + 4); c.fillStyle = '#2f77a8'; c.fill();
+    c.save(); under(b.x0 - 30, b.x1 + 30, b.front - 4); c.clip();
+    c.translate(cx, b.top + 21 - m.up); cuesPigtails(c, 28, -3, 'hang', 0.55 + 0.45 * clamp((m.up - 14) / 14, 0, 1)); cuesHead(c, 28, m); cuesBobbles(c, 28, -3); c.restore();
+  }
+  rr(c, b.x0, b.top, w, b.front - b.top, 8); fillStroke(c, '#9fdcff', ol, 2.2);
+  if (!open) { c.save(); c.translate(cx, b.top - m.up); c.rotate(m.tilt); rr(c, -w / 2 - 4, -6, w + 8, 12, 5); fillStroke(c, '#c9ecff', ol, 2); c.restore(); }
+  c.fillStyle = '#ff8fb8'; starPath(c, cx, (b.top + b.front) / 2 + 4, 12, 5.5, 0); c.fill();
+  if (m.up > 20) [[-40, -58, '#fff7b0'], [42, -54, '#ffd0e4'], [4, -66, '#fff7b0']].forEach(([x, y, col], i) => drawSparkle(c, cx + x, b.top + y, 5 + 2.5 * Math.sin(t * 7 + i * 2), col));
+}
+// Cues out of the box, or standing in it: big shiny eyes and a wave while she says her name
+function drawCues(c, o, t) {
+  const z = o.z || 1, says = R.bubble && R.bubble.o === o, px = o.held ? CUES.held : CUES.px * z;
+  drawPlushie(c, says ? (Math.floor(t * 5) % 2 ? 'cuesHi' : 'cuesHi2') : 'cues', o.x, o.y - CUES.up * z, px);
 }
 // the little house on the map
 function drawRoomIcon(c, open, t) {
@@ -249,13 +327,16 @@ function drawRoom(c) {
   drawRoomWindow(c, L, night, t);
   drawRoomFurniture(c, L, W, t, night, (sr.rug || 0) % ROOM_RUGS);
   // everyone, back to front; what the heart points at glows
-  const hover = R.kb && !R.drag ? roomHit(R.cursor.x, R.cursor.y) : null;
-  const all = R.toys.concat([R.girl]).sort((a, b) => (a.held ? 1 : 0) - (b.held ? 1 : 0) || a.ty - b.ty);
+  const hover = R.kb && !R.drag ? roomHit(R.cursor.x, R.cursor.y) : null, onBox = R.kb && !R.drag && !hover && boxHit(R.cursor.x, R.cursor.y);
+  const all = roomFolk().concat([{ box: true, ty: L.box.top - 0.5 }]).sort((a, b) => (a.held ? 1 : 0) - (b.held ? 1 : 0) || a.ty - b.ty), lid = lidMove();
   for (const o of all) {
-    const hop = o.hop > 0 ? Math.sin((1 - o.hop / 0.45) * Math.PI) * 20 : 0, lifted = o.held || o.y < o.ty - 2;
-    if (!o.held) { c.fillStyle = 'rgba(90,50,40,0.14)'; ell(c, o.x, o.ty + 1, o.girl ? 26 : 20, 4); c.fill(); }
+    if (o.box) { drawToyBox(c, L.box, t, onBox); continue; }
+    const ride = lid.up && !o.held && o.ty === L.box.top && o.x > L.box.x0 && o.x < L.box.x1 && o.y >= o.ty ? lid.tilt * (o.x - (L.box.x0 + L.box.x1) / 2) - lid.up : 0;   // standing on the lid
+    c.save(); c.translate(0, ride);
+    const S = toySize(o), hop = o.hop > 0 ? Math.sin((1 - o.hop / 0.45) * Math.PI) * 20 : 0, lifted = o.held || o.y < o.ty - 2;
+    if (!o.held) { c.fillStyle = 'rgba(90,50,40,0.14)'; ell(c, o.x, o.ty + 1, o.girl ? 26 : S.sh, 4); c.fill(); }
     if (o === hover) {
-      const hh = o.girl ? 64 : 32, gl = c.createRadialGradient(o.x, o.y - hh, 4, o.x, o.y - hh, hh + 14);
+      const hh = o.girl ? 64 : S.glow, gl = c.createRadialGradient(o.x, o.y - hh, 4, o.x, o.y - hh, hh + 14);
       gl.addColorStop(0, 'rgba(255,250,210,0.9)'); gl.addColorStop(1, 'rgba(255,250,210,0)');
       c.fillStyle = gl; c.fillRect(o.x - hh - 14, o.y - 2 * hh - 14, 2 * hh + 28, 2 * hh + 28);
     }
@@ -263,13 +344,14 @@ function drawRoom(c) {
       const pose = o.held ? 'fall' : R.cheerT > 0 ? 'cheer' : lifted ? 'jump' : 'win';
       drawHero(c, o.x, o.y + 1 - hop, 1.9, { pose, face: o.held ? 'wow' : 'happy', t, facing: 1 });
     } else {
-      c.save(); if (o.held) { c.translate(o.x, o.y - 24); c.rotate(Math.sin(t * 8) * 0.08); c.translate(-o.x, -(o.y - 24)); }
-      drawPlushie(c, o.id, o.x, o.y - 24 - hop, o.held ? 58 : 52); c.restore();
+      if (o.held) { c.translate(o.x, o.y - S.up); c.rotate(Math.sin(t * 8) * 0.08); c.translate(-o.x, -(o.y - S.up)); }
+      if (o.id === 'cues') { c.translate(0, -hop); drawCues(c, o, t); } else drawPlushie(c, o.id, o.x, o.y - S.up - hop, o.held ? S.held : S.px);
     }
+    c.restore();
   }
   if (night) { c.fillStyle = 'rgba(40,30,90,0.28)'; c.fillRect(0, 0, W, VIEW_H); }
   drawParticles(c);
-  if (R.bubble) drawBubble(c, R.bubble.o.x, R.bubble.o.y - (R.bubble.o.girl ? 128 : 66), R.bubble.txt);
+  if (R.bubble) { const o = R.bubble.o; drawBubble(c, o.x, o.y - (o.girl ? 128 : toySize(o).talk * (o.z || 1)), R.bubble.txt); }
   // the little hand for keyboard and gamepad
   if (R.kb) { const pz = 1 + Math.sin(t * 6) * 0.08; c.save(); c.translate(R.cursor.x, R.cursor.y); c.scale(pz, pz); heartPath(c, 0, 0, 12); fillStroke(c, R.drag ? '#ff5f95' : '#ffffff', '#c4527e', 2.4); c.restore(); }
   // buttons
@@ -284,7 +366,7 @@ function drawRoom(c) {
   G.sel = R.kb ? list.findIndex(b => R.cursor.x >= b.x && R.cursor.x <= b.x + b.w && R.cursor.y >= b.y && R.cursor.y <= b.y + b.h) : -1;
   G.buttons = list; list.forEach((b, i) => button(c, b, i));
   if (R.kb) {
-    const hint = R.drag ? 'Arrows: carry it  ·  Space: put it down' : hover ? 'Space: pick up ' + (hover.girl ? 'the girl' : PLUSHIES[hover.id].name) : 'Arrows: move the heart  ·  Space on a plushie: pick it up';
+    const hint = R.drag ? 'Arrows: carry it  ·  Space: put it down' : hover ? 'Space: pick up ' + (hover.girl ? 'the girl' : PLUSHIES[hover.id].name) : onBox ? 'Space: open the toy box' : 'Arrows: move the heart  ·  Space on a plushie: pick it up';
     c.font = '700 15px ' + FONT; const hw = c.measureText(hint).width / 2 + 18;
     rr(c, W / 2 - hw, VIEW_H - 62 - SAFE.b, hw * 2, 30, 15); c.fillStyle = 'rgba(255,255,255,0.9)'; c.fill();
     text(c, hint, W / 2, VIEW_H - 47 - SAFE.b, 15, '#c4327a', { ol: false, w: 700 });

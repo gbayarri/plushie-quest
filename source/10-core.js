@@ -151,6 +151,7 @@ const audio = {
       case 'pause': this.tone(988, 988, 0.08, 'square', 0.1); this.tone(1319, 1319, 0.1, 'square', 0.1, n + 0.08); break;
       case 'select': this.tone(784, 1046, 0.09, 'triangle', 0.25); break;
       case 'pop': this.tone(1300, 2300, 0.05, 'sine', 0.16); this.noise(0.05, 0.07, 5000); break;
+      case 'knock': { const f = arg ? 150 : 235; this.tone(f, f * 0.65, 0.08, 'triangle', arg ? 0.34 : 0.26); this.noise(0.03, 0.05, 900); break; }   // arg: the lid shuts
       case 'clank': this.tone(1800, 1200, 0.08, 'square', 0.12); this.tone(2400, 1600, 0.12, 'triangle', 0.12, n + 0.03); break;
       case 'squirt': this.noise(0.25, 0.25, 700); this.tone(300, 120, 0.25, 'sine', 0.2); break;
       case 'sneeze': this.tone(700, 1100, 0.12, 'sine', 0.12); this.noise(0.3, 0.3, 2600, n + 0.13); this.tone(500, 180, 0.2, 'triangle', 0.1, n + 0.13); break;

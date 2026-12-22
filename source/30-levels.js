@@ -12,7 +12,8 @@ const PLUSHIES = {
   bunny: { name: 'Lola the bunny', short: 'Bunny' }, sheep: { name: 'Cotton the sheep', short: 'Sheep', note: 'As soft as a cloud!' }, panda: { name: 'Bambu the panda', short: 'Panda' },
   porquicorn: { name: 'Porqui the porquicorn', short: 'Porquicorn', note: 'Half pig, half unicorn!' },
   pineapple: { name: 'Pinyi the pineapple', short: 'Pinyi' }, koala: { name: 'Kiwi the koala', short: 'Koala' }, dino: { name: 'Dina the dino', short: 'Dino', note: 'A gentle little dinosaur!' },
-  avocado: { name: 'Caty the avocado', short: 'Caty' }
+  avocado: { name: 'Caty the avocado', short: 'Caty' },
+  cues: { name: 'Cues', short: 'Cues', says: 'Cues!' }   // lives only in the plushie room: she is in no level, so she is not one of the 20
 };
 // The plan: only level 1 is built; the others show on the shelf as gifts to come.
 const LEVEL_PLAN = [

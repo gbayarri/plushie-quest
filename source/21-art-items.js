@@ -786,3 +786,100 @@ Object.assign(PLUSH_DRAW, {
     plushTag(c, -18, 21);
   }
 });
+
+/* ---------- Cues, the striped rag doll of the plushie room (drawn from a real one; she is not one of the 20) ---------- */
+const CU = {
+  ol: '#8a5a3a', cl: '#5d4656', skin: '#fff3e4', cap: '#f9e88e', fringe: '#f1d658', felt: '#ffd420', feltL: '#ffe873', feltD: '#f0b90c', feltOl: '#a8780c',
+  tie: '#ff93b8', tieOl: '#c4527e', freck: '#f0709b', ink: '#4a2a1c', mouth: '#ea4f86', foot: '#ff95b5',
+  bl: '#38a6de', rd: '#e33f64', gr: '#80c25c', mv: '#c67fb4', or: '#f4a63c', pk: '#f9cde1', dk: '#463843', wh: '#fffaf0'
+};
+// her stripes: [colour, share]
+const CU_SWEATER = [['mv', 1.2], ['bl', 2.4], ['rd', 1.9], ['or', 1.9], ['pk', 1.2], ['dk', 0.8], ['wh', 3.6], ['dk', 2.2], ['gr', 2.8], ['mv', 1.9], ['bl', 2.6]];
+const CU_SLEEVE = [['mv', 1.8], ['bl', 2.6], ['rd', 2], ['or', 1.9], ['pk', 1.1], ['dk', 0.7], ['wh', 3], ['dk', 1.3]];
+const CU_SOCK = [['rd', 1.5], ['gr', 3], ['mv', 2.1], ['dk', 0.8], ['bl', 2.8]];
+// her pigtails, strips of felt out of the bobbles: [bend, end, width, colour]
+const CU_PIGTAIL = {
+  hang: [[[9, -5], [18.5, 8], 2.9, 'feltD'], [[0, 6], [-1.5, 14.5], 2.8, 'feltD'], [[10.5, -3], [17, 14], 3, 'felt'], [[2, 6], [1.6, 18.5], 3, 'felt'], [[9.5, -1], [13.6, 18], 3.1, 'feltL'], [[4, 5], [5.4, 20.5], 3.1, 'feltL'], [[7, 2], [9.6, 20], 3.1, 'felt']],
+  fly: [[[5, -13], [16, -13], 2.9, 'feltD'], [[5, 3], [8, 13], 2.9, 'feltD'], [[8, -13], [19.5, -5.5], 3, 'felt'], [[9, 0], [13.5, 11], 3, 'felt'], [[10, -9], [20.6, 2], 3.1, 'feltL'], [[10, -4], [17.8, 7.6], 3.1, 'felt']]
+};
+const CU_TUFT = [[[-4, -6], [-9, -4.5], 2.2, 'feltD'], [[4, -6], [9.4, -5], 2.2, 'feltD'], [[-3, -7], [-6.4, -9], 2.3, 'felt'], [[3, -7], [7, -9.6], 2.3, 'felt'], [[-1, -6], [-2.4, -11.4], 2.4, 'feltL'], [[1, -6], [2.8, -12.2], 2.4, 'feltL']];
+// a strip of felt with a cut end: from A, bending at B, to E
+function feltStrip(c, A, B, E, w, col) {
+  const p = []; for (let i = 0; i <= 16; i++) { const t = i / 16, u = 1 - t; p.push([u * u * A[0] + 2 * u * t * B[0] + t * t * E[0], u * u * A[1] + 2 * u * t * B[1] + t * t * E[1]]); }
+  const a = p[15], b = p[16], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ex = (b[0] - a[0]) / d, ey = (b[1] - a[1]) / d, lw = 0.95;
+  const line = n => { c.beginPath(); p.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); if (n) c.lineTo(b[0] + ex * n, b[1] + ey * n); };
+  c.save(); c.lineCap = 'butt'; c.lineJoin = 'round';
+  line(lw); c.strokeStyle = CU.feltOl; c.lineWidth = w + 2 * lw; c.stroke();
+  line(0); c.strokeStyle = CU[col]; c.lineWidth = w; c.stroke();
+  if (col !== 'feltD') { c.beginPath(); p.slice(3, 14).forEach((q, i) => i ? c.lineTo(q[0] - w * 0.18, q[1]) : c.moveTo(q[0] - w * 0.18, q[1])); c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = w * 0.22; c.lineCap = 'round'; c.stroke(); }
+  c.restore();
+}
+// a striped sleeve or sock from (x0,y0) to (x1,y1), w wide; end() draws the hand or the foot, behind it
+function stripedTube(c, x0, y0, x1, y1, w, bands, end) {
+  const L = Math.hypot(x1 - x0, y1 - y0), tot = bands.reduce((s, b) => s + b[1], 0), tube = () => rr(c, -w * 0.4, -w / 2, L + w * 0.4, w, Math.min(w * 0.4, 3));
+  c.save(); c.translate(x0, y0); c.rotate(Math.atan2(y1 - y0, x1 - x0));
+  c.save(); c.translate(L, 0); end(); c.restore();
+  c.save(); tube(); c.clip(); let x = 0;
+  for (const [k, s] of bands) { const bw = s / tot * L; c.fillStyle = CU[k]; c.fillRect(x ? x : -w, -w, bw + (x ? 0.3 : w + 0.3), 2 * w); x += bw; }
+  c.restore();
+  tube(); c.strokeStyle = CU.cl; c.lineWidth = 1.2; c.stroke();
+  c.restore();
+}
+function cuesPigtails(c, r, y, style, wide) {   // wide: how far out they reach, 1 = all the way
+  const m = r / 20, n = m * (wide || 1);
+  for (const k of [-1, 1]) for (const [B, E, w, col] of CU_PIGTAIL[style]) feltStrip(c, [k * r, y], [k * (r + B[0] * n), y + B[1] * m], [k * (r + E[0] * n), y + E[1] * m], w * m, col);
+}
+function cuesBobbles(c, r, y) {
+  const m = r / 20;
+  for (const k of [-1, 1]) for (const dy of [-3.1, 3.1]) { circ(c, k * r * 1.04, y + dy * m, 3.5 * m); fillStroke(c, CU.tie, CU.tieOl, 1.2); c.fillStyle = 'rgba(255,255,255,0.6)'; ell(c, k * r * 1.04 - 1.1 * m, y + (dy - 1.2) * m, 1.1 * m, 0.7 * m, -0.4); c.fill(); }
+}
+// her head, r big, at 0,0: a yellow cap of hair and the stitched face. o.talk: big shiny eyes and a laughing mouth;
+// o.look (-1 to 1) and o.blink move the small eyes
+function cuesHead(c, r, o) {
+  const m = r / 20;
+  for (const [B, E, w, col] of CU_TUFT) feltStrip(c, [0, -r + 2], [B[0] * m, -r + B[1] * m], [E[0] * m, -r + E[1] * m], w * m, col);
+  circ(c, 0, 0, r); fillStroke(c, CU.cap, CU.ol, 1.7);
+  c.save(); circ(c, 0, 0, r - 0.8); c.clip();
+  c.beginPath(); c.moveTo(-r * 1.02, r * 0.1); c.bezierCurveTo(-r * 0.86, -r * 0.22, -r * 0.5, -r * 0.5, -r * 0.12, -r * 0.62); c.bezierCurveTo(r * 0.4, -r * 0.66, r * 0.8, -r * 0.5, r * 1.02, -r * 0.1); c.lineTo(r * 1.1, r * 1.1); c.lineTo(-r * 1.1, r * 1.1); c.closePath();
+  fillStroke(c, CU.skin, '#dcb84a', 1.1); c.restore();
+  c.save(); c.setLineDash([1.6, 1.6]); c.strokeStyle = 'rgba(190,150,40,0.6)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(0, -r + 1.5); c.quadraticCurveTo(-r * 0.14, -r * 0.8, -r * 0.12, -r * 0.62); c.stroke(); c.restore();
+  // the fringe: a lock combed to one side with a bright stitched edge, and a strand going back to the other pigtail
+  feltStrip(c, [r * 0.27, -r * 0.64], [r * 0.74, -r * 0.86], [r * 0.99, -r * 0.24], 3.2 * m, 'felt');
+  const lock = () => { c.beginPath(); c.moveTo(-r * 0.2, -r * 0.62); c.quadraticCurveTo(-r * 0.46, -r * 0.4, -r * 0.7, -r * 0.03); c.quadraticCurveTo(-r * 0.06, -r * 0.14, r * 0.32, -r * 0.74); };
+  lock(); c.quadraticCurveTo(r * 0.05, -r * 0.74, -r * 0.2, -r * 0.62); c.closePath(); c.fillStyle = CU.fringe; c.fill();
+  c.lineJoin = 'round'; c.lineCap = 'round'; lock(); c.strokeStyle = CU.feltOl; c.lineWidth = 2.5; c.stroke(); c.strokeStyle = CU.felt; c.lineWidth = 1.25; c.stroke();
+  const big = o.talk ? 1 : 0;
+  if (big) dotEyes(c, -r * 0.36, r * 0.36, r * 0.1, r * 0.125);
+  else for (const k of [-1, 1]) {   // as they are stitched on the real one
+    const x = k * r * 0.2 + (o.look || 0) * r * 0.045;
+    if (o.blink) { c.strokeStyle = CU.ink; c.lineWidth = 1.2; c.beginPath(); c.arc(x, -r * 0.01, r * 0.07, 0.2, Math.PI - 0.2); c.stroke(); continue; }
+    c.fillStyle = CU.ink; ell(c, x, r * 0.02, r * 0.062, r * 0.088); c.fill(); c.fillStyle = '#fff'; circ(c, x + r * 0.02, -r * 0.015, r * 0.022); c.fill();
+  }
+  c.strokeStyle = CU.ink; c.lineWidth = 1.2; c.beginPath(); c.arc(0, r * (big ? 0.24 : 0.15), r * (big ? 0.075 : 0.085), 0.15, Math.PI - 0.15); c.stroke();
+  if (big) { c.beginPath(); c.moveTo(-r * 0.17, r * 0.42); c.quadraticCurveTo(0, r * 0.47, r * 0.17, r * 0.42); c.quadraticCurveTo(r * 0.15, r * 0.7, 0, r * 0.7); c.quadraticCurveTo(-r * 0.15, r * 0.7, -r * 0.17, r * 0.42); c.closePath(); fillStroke(c, '#f27aa0', '#b83a66', 1.1); }
+  else { c.strokeStyle = CU.mouth; c.lineWidth = 1.4; c.beginPath(); c.arc(0, r * 0.5, r * 0.11, 0.2, Math.PI - 0.2); c.stroke(); }
+  c.fillStyle = CU.freck; for (const k of [-1, 1]) for (const [fx, fy] of [[0.57, 0.14], [0.43, 0.19], [0.7, 0.26], [0.56, 0.31], [0.42, 0.36], [0.62, 0.43]]) { circ(c, k * r * (fx + big * 0.06), r * (fy + big * 0.1), r * (big ? 0.038 : 0.04)); c.fill(); }
+}
+// all of her, standing. arm: where her raised hand is while she waves, or nothing when she just stands
+function cuesDoll(c, arm) {
+  const r = 21, hy = -10.5, by = hy - 2, hand = () => { ell(c, 1.2, 0, 3.85, 3.5); fillStroke(c, CU.skin, CU.ol, 1.4); }, foot = () => { ell(c, 1, 0, 3.4, 5.4); fillStroke(c, CU.foot, CU.tieOl, 1.4); };
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  for (const k of [-1, 1]) stripedTube(c, k * 5.6, 22, k * 6, 28.5, 7.6, CU_SOCK, foot);
+  // the sweater, a small bell with curved stripes
+  const bell = () => { c.beginPath(); c.moveTo(-7.1, 9); c.bezierCurveTo(-10.9, 13.8, -12.9, 21, -9.9, 23); c.quadraticCurveTo(0, 28.2, 9.9, 23); c.bezierCurveTo(12.9, 21, 10.9, 13.8, 7.1, 9); c.closePath(); }, tot = CU_SWEATER.reduce((s, b) => s + b[1], 0);
+  c.save(); bell(); c.clip(); let y = 9;
+  for (const [k, s] of CU_SWEATER) { c.beginPath(); c.moveTo(-15, y - 1); c.quadraticCurveTo(0, y + 2.2, 15, y - 1); c.lineTo(15, 31); c.lineTo(-15, 31); c.closePath(); c.fillStyle = CU[k]; c.fill(); y += s / tot * 18; }
+  c.restore(); bell(); c.strokeStyle = CU.cl; c.lineWidth = 1.5; c.stroke();
+  plushTag(c, 14.5, 28);
+  stripedTube(c, -9, 13, -17.5, 20, 6.4, CU_SLEEVE, hand);
+  if (!arm) stripedTube(c, 9, 13, 17.5, 20, 6.4, CU_SLEEVE, hand);
+  // the crossed collar, black and green
+  c.beginPath(); c.moveTo(-7.6, 8.1); c.quadraticCurveTo(-3, 12.2, 2.7, 13.2); c.lineTo(0.8, 8.1); c.closePath(); fillStroke(c, CU.dk, CU.cl, 1.1);
+  c.beginPath(); c.moveTo(7.6, 8.1); c.quadraticCurveTo(3.8, 12.6, -3.4, 14); c.lineTo(-5.3, 11); c.quadraticCurveTo(0, 10.2, 3, 7.8); c.closePath(); fillStroke(c, CU.gr, CU.cl, 1.1);
+  cuesPigtails(c, r, by, arm ? 'fly' : 'hang');
+  if (arm) stripedTube(c, 9, 13, arm[0], arm[1], 6.4, CU_SLEEVE, hand);
+  c.save(); c.translate(0, hy); cuesHead(c, r, { talk: !!arm }); c.restore();
+  cuesBobbles(c, r, by);
+}
+// standing with her small stitched eyes; cuesHi and cuesHi2: saying her name and waving, with big shiny eyes
+Object.assign(PLUSH_DRAW, { cues: c => cuesDoll(c), cuesHi: c => cuesDoll(c, [23, 3]), cuesHi2: c => cuesDoll(c, [24.5, 9]) });

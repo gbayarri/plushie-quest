@@ -376,6 +376,7 @@ function drawShelf(c) {
 function resetProgress(all) {
   save.plushies = [];
   if (all) { save.best = {}; delete save.room; }
+  else if (save.room) { delete save.room.cues; if (save.room.toys) delete save.room.toys.cues; }   // Cues hides in the toy box again
   writeSave();
   G.confirmReset = false; G.sel = 0;
   G.resetMsg = all ? 'Everything is new again. Have fun!' : 'All the plushies went back to the shops. Go and win them again!'; G.resetMsgT = 3.5;
